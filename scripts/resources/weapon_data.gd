@@ -22,6 +22,10 @@ enum Rarity {
 @export var reach_px: float = 34.0
 @export var swing_duration: float = 0.24
 @export var slash_color: Color = Color(0.92, 0.94, 1.0, 0.9)
+@export var skill_name: String = "Guard Break"
+@export var skill_multiplier: float = 2.1
+@export var skill_posture_mult: float = 2.2
+@export var skill_cooldown: float = 4.5
 
 
 func rarity_label() -> String:

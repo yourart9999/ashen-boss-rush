@@ -19,6 +19,7 @@ var _pillar_labels: Array[Label] = []
 @onready var _player_hp_bar: ProgressBar = %PlayerHPBar
 @onready var _player_stamina_bar: ProgressBar = %PlayerStaminaBar
 @onready var _flask_label: Label = %FlaskLabel
+@onready var _skill_label: Label = %SkillLabel
 @onready var _boss_name_label: Label = %BossNameLabel
 @onready var _boss_hp_bar: ProgressBar = %BossHPBar
 @onready var _boss_posture_bar: ProgressBar = %BossPostureBar
@@ -97,11 +98,14 @@ func _wire_entities() -> void:
 	_player.target_boss = _boss
 	_boss.configure(_boss_data, _player)
 
-	_boss_name_label.text = "%s — %s" % [_boss_data.display_name, _boss_data.subtitle]
+	var mode_tag: String = " [HEROIC]" if GameState.heroic_mode else ""
+	_boss_name_label.text = "%s%s — %s" % [_boss_data.display_name, mode_tag, _boss_data.subtitle]
 
 	_player.hp_changed.connect(_on_player_hp_changed)
 	_player.stamina_changed.connect(_on_player_stamina_changed)
 	_player.flasks_changed.connect(_on_player_flasks_changed)
+	_player.skill_cooldown_changed.connect(_on_skill_cooldown_changed)
+	_player.combat_callout.connect(_spawn_floating_text)
 	_player.parry_succeeded.connect(_on_parry_succeeded)
 	_player.riposte_landed.connect(_on_riposte_landed)
 	_player.died.connect(_on_player_died)
@@ -110,6 +114,8 @@ func _wire_entities() -> void:
 	_boss.posture_changed.connect(_on_boss_posture_changed)
 	_boss.phase_changed.connect(_on_boss_phase_changed)
 	_boss.staggered_started.connect(_on_boss_staggered)
+	_boss.damage_taken.connect(_on_boss_damage_taken)
+	_boss.projectile_requested.connect(_on_boss_projectile_requested)
 	_boss.died.connect(_on_boss_died)
 
 	_mobile_controls.move_vector_changed.connect(func(v: Vector2) -> void: _player.mobile_move_vector = v)
@@ -118,8 +124,40 @@ func _wire_entities() -> void:
 	_on_player_hp_changed(_player.hp, _player.max_hp)
 	_on_player_stamina_changed(_player.stamina, _player.max_stamina)
 	_on_player_flasks_changed(_player.flasks, _player.max_flasks)
+	var w: WeaponData = GameState.get_equipped_weapon()
+	_on_skill_cooldown_changed(0.0, w.skill_cooldown, w.skill_name)
 	_on_boss_hp_changed(_boss.hp, _boss.max_hp)
 	_on_boss_posture_changed(_boss.posture, _boss.max_posture)
+
+
+func _spawn_floating_text(text: String, color: Color, world_pos: Vector2) -> void:
+	var ft := FloatingText.new()
+	ft.setup(text, color, world_pos)
+	add_child(ft)
+
+
+func _on_boss_damage_taken(amount: int, is_riposte: bool, world_pos: Vector2) -> void:
+	var col: Color = Color(1.0, 0.85, 0.25) if is_riposte else Color(1.0, 0.96, 0.9)
+	var txt: String = "RIPOSTE -%d!" % amount if is_riposte else "-%d" % amount
+	_spawn_floating_text(txt, col, world_pos)
+
+
+func _on_boss_projectile_requested(spawn_pos: Vector2, vel: Vector2, dmg: int, parryable: bool) -> void:
+	var proj := BossProjectile.new()
+	proj.global_position = spawn_pos
+	proj.velocity = vel
+	proj.damage = dmg
+	proj.parryable = parryable
+	proj.owner_boss = _boss
+	proj.target_player = _player
+	_ysort.add_child(proj)
+
+
+func _on_skill_cooldown_changed(remaining: float, _total: float, skill_name: String) -> void:
+	if remaining <= 0.0:
+		_skill_label.text = "Skill [E] %s: READY" % skill_name
+	else:
+		_skill_label.text = "Skill [E] %s: %.1fs" % [skill_name, remaining]
 
 
 func _process(delta: float) -> void:
@@ -198,6 +236,7 @@ func _on_boss_staggered() -> void:
 
 func _on_boss_phase_changed(new_phase: int) -> void:
 	_shake_strength = 10.0
+	AudioManager.play_sfx(&"phase_roar")
 	_show_banner("PHASE %d — บอสคลั่งแล้ว!" % new_phase)
 
 
@@ -205,10 +244,13 @@ func _on_boss_died() -> void:
 	if _battle_ended:
 		return
 	_battle_ended = true
+	AudioManager.play_sfx(&"victory")
 	var summary: Dictionary = GameState.record_boss_victory(_boss_data, not _player.took_damage)
 	var msg: String = "BOSS SLAIN — %s\nได้รับ +%d EXP" % [_boss_data.display_name, int(summary["gained_exp"])]
+	if bool(summary.get("heroic", false)):
+		msg += " (HEROIC 2x!)"
 	if bool(summary["no_hit"]):
-		msg += " (โบนัส No-Hit +35%!)"
+		msg += " (No-Hit +35%!)"
 	var drop_id: StringName = summary.get("dropped_weapon_id", &"")
 	if drop_id != &"":
 		var w: WeaponData = GameState.get_weapon(drop_id)

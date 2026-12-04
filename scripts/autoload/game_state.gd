@@ -19,6 +19,7 @@ var owned_weapons: Array[StringName] = [&"rusty_shortsword"]
 var equipped_weapon_id: StringName = &"rusty_shortsword"
 var defeated_bosses: Dictionary[StringName, int] = {}
 var selected_boss_id: StringName = &"iron_warden"
+var heroic_mode: bool = false
 var force_mobile_hud: bool = false
 var show_placeholder_labels: bool = true
 
@@ -103,12 +104,13 @@ func record_boss_victory(boss: BossData, no_hit_clear: bool) -> Dictionary:
 	var is_first_clear: bool = prev_clears == 0
 	defeated_bosses[boss.id] = prev_clears + 1
 
-	var gained_exp: int = CombatMath.calc_boss_exp_reward(boss, no_hit_clear)
+	var gained_exp: int = CombatMath.calc_boss_exp_reward(boss, no_hit_clear, heroic_mode)
 	exp_points += gained_exp
 
+	var effective_lck: int = int(stats[&"lck"]) + (5 if heroic_mode else 0)
 	var dropped_id: StringName = CombatMath.roll_boss_loot(
 		boss,
-		int(stats[&"lck"]),
+		effective_lck,
 		is_first_clear,
 		_rng
 	)
@@ -121,6 +123,7 @@ func record_boss_victory(boss: BossData, no_hit_clear: bool) -> Dictionary:
 	last_battle_summary = {
 		"victory": true,
 		"boss_name": boss.display_name,
+		"heroic": heroic_mode,
 		"gained_exp": gained_exp,
 		"no_hit": no_hit_clear,
 		"dropped_weapon_id": dropped_id,
@@ -132,11 +135,12 @@ func record_boss_victory(boss: BossData, no_hit_clear: bool) -> Dictionary:
 
 
 func record_boss_defeat(boss: BossData, hp_damage_ratio: float) -> Dictionary:
-	var pity_exp: int = CombatMath.calc_pity_exp(boss, hp_damage_ratio)
+	var pity_exp: int = CombatMath.calc_pity_exp(boss, hp_damage_ratio, heroic_mode)
 	exp_points += pity_exp
 	last_battle_summary = {
 		"victory": false,
 		"boss_name": boss.display_name,
+		"heroic": heroic_mode,
 		"gained_exp": pity_exp,
 		"no_hit": false,
 		"dropped_weapon_id": &"",
@@ -206,11 +210,11 @@ func load_game() -> void:
 
 
 func _build_catalogs() -> void:
-	_register_weapon(&"rusty_shortsword", "Rusty Shortsword", WeaponData.Rarity.COMMON, 20, 1.65, 16.0, 13.0, 0.9, 0.9, 32.0, 0.22, Color(0.86, 0.90, 0.96, 0.9))
-	_register_weapon(&"wardens_halberd", "Warden's Halberd", WeaponData.Rarity.UNCOMMON, 32, 1.85, 26.0, 18.0, 1.4, 0.5, 44.0, 0.28, Color(0.55, 0.92, 0.68, 0.9))
-	_register_weapon(&"moonlit_katana", "Moonlit Katana", WeaponData.Rarity.RARE, 44, 1.75, 22.0, 12.0, 0.6, 1.7, 38.0, 0.19, Color(0.48, 0.78, 1.0, 0.95))
-	_register_weapon(&"ashen_greataxe", "Ashen Dragon Greataxe", WeaponData.Rarity.EPIC, 58, 1.95, 34.0, 20.0, 1.8, 0.7, 48.0, 0.29, Color(0.82, 0.48, 1.0, 0.95))
-	_register_weapon(&"bloodmoon_greatsword", "Bloodmoon Greatsword", WeaponData.Rarity.LEGENDARY, 72, 2.05, 42.0, 22.0, 2.0, 1.1, 52.0, 0.30, Color(1.0, 0.32, 0.38, 0.95))
+	_register_weapon(&"rusty_shortsword", "Rusty Shortsword", WeaponData.Rarity.COMMON, 20, 1.65, 16.0, 13.0, 0.9, 0.9, 32.0, 0.22, Color(0.86, 0.90, 0.96, 0.9), "Guard Break")
+	_register_weapon(&"wardens_halberd", "Warden's Halberd", WeaponData.Rarity.UNCOMMON, 32, 1.85, 26.0, 18.0, 1.4, 0.5, 44.0, 0.28, Color(0.55, 0.92, 0.68, 0.9), "Whirlwind Sweep")
+	_register_weapon(&"moonlit_katana", "Moonlit Katana", WeaponData.Rarity.RARE, 44, 1.75, 22.0, 12.0, 0.6, 1.7, 38.0, 0.19, Color(0.48, 0.78, 1.0, 0.95), "Moonlit Dash")
+	_register_weapon(&"ashen_greataxe", "Ashen Dragon Greataxe", WeaponData.Rarity.EPIC, 58, 1.95, 34.0, 20.0, 1.8, 0.7, 48.0, 0.29, Color(0.82, 0.48, 1.0, 0.95), "Dragon Slam")
+	_register_weapon(&"bloodmoon_greatsword", "Bloodmoon Greatsword", WeaponData.Rarity.LEGENDARY, 72, 2.05, 42.0, 22.0, 2.0, 1.1, 52.0, 0.30, Color(1.0, 0.32, 0.38, 0.95), "Bloodmoon Cleave")
 
 	var warden := BossData.new()
 	warden.id = &"iron_warden"
@@ -313,7 +317,8 @@ func _register_weapon(
 	dex_scale: float,
 	reach: float,
 	swing_dur: float,
-	color: Color
+	color: Color,
+	skill_name: String = "Guard Break"
 ) -> void:
 	var w := WeaponData.new()
 	w.id = id
@@ -328,4 +333,5 @@ func _register_weapon(
 	w.reach_px = reach
 	w.swing_duration = swing_dur
 	w.slash_color = color
+	w.skill_name = skill_name
 	_weapons[id] = w

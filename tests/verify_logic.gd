@@ -41,25 +41,39 @@ func _test_weapon_damage_and_riposte() -> void:
 	sword.str_scaling = 1.2
 	sword.dex_scaling = 0.8
 
-	var light_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, false)
-	var heavy_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, true, false)
-	var riposte_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, true)
+	var light_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, false, 1, false)
+	var combo3_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, false, 3, false)
+	var heavy_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, true, false, 1, false)
+	var skill_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, false, 1, true)
+	var riposte_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, true, 1, false)
+	_check(combo3_dmg > light_dmg, "3rd combo hit deals more damage than 1st hit")
 	_check(heavy_dmg > light_dmg, "Heavy attack deals more damage than light attack")
+	_check(skill_dmg > heavy_dmg, "Weapon skill deals more damage than heavy attack")
 	_check(riposte_dmg > heavy_dmg, "Riposte critical deals more damage than normal heavy attack")
 
 
 func _test_boss_exp_and_pity_exp() -> void:
 	var mini := BossData.new()
 	mini.base_exp = 1000
+	mini.max_hp = 260
 	var superboss := BossData.new()
 	superboss.base_exp = 45000
+	superboss.max_hp = 920
 
 	_check(
-		CombatMath.calc_boss_exp_reward(superboss, false) > CombatMath.calc_boss_exp_reward(mini, false),
+		CombatMath.calc_boss_exp_reward(superboss, false, false) > CombatMath.calc_boss_exp_reward(mini, false, false),
 		"Harder boss awards significantly more EXP"
 	)
 	_check(
-		CombatMath.calc_boss_exp_reward(mini, true) > CombatMath.calc_boss_exp_reward(mini, false),
+		CombatMath.calc_boss_exp_reward(mini, false, true) == 2000,
+		"Heroic mode doubles boss EXP reward"
+	)
+	_check(
+		CombatMath.calc_boss_hp(mini, true) > CombatMath.calc_boss_hp(mini, false),
+		"Heroic mode increases boss HP"
+	)
+	_check(
+		CombatMath.calc_boss_exp_reward(mini, true, false) > CombatMath.calc_boss_exp_reward(mini, false, false),
 		"No-hit clear grants bonus EXP"
 	)
 	_check(CombatMath.calc_pity_exp(superboss, 0.05) == 0, "Less than 10% damage grants 0 pity EXP")

@@ -21,13 +21,19 @@ static func calc_weapon_damage(
 	strength: int,
 	dexterity: int,
 	is_heavy: bool = false,
-	is_riposte: bool = false
+	is_riposte: bool = false,
+	combo_step: int = 1,
+	is_skill: bool = false
 ) -> int:
 	var str_bonus: float = float(maxi(strength - 1, 0)) * 2.2 * weapon.str_scaling
 	var dex_bonus: float = float(maxi(dexterity - 1, 0)) * 2.0 * weapon.dex_scaling
 	var raw: float = float(weapon.base_damage) + str_bonus + dex_bonus
-	if is_heavy:
+	if is_skill:
+		raw *= weapon.skill_multiplier
+	elif is_heavy:
 		raw *= weapon.heavy_multiplier
+	elif combo_step >= 3:
+		raw *= 1.35
 	if is_riposte:
 		raw *= 2.4 + float(maxi(dexterity - 1, 0)) * 0.04
 	return maxi(int(roundf(raw)), 1)
@@ -38,19 +44,34 @@ static func calc_exp_for_next_level(current_level: int) -> int:
 	return int(roundf(350.0 * pow(float(lv), 1.45)))
 
 
-static func calc_boss_exp_reward(boss: BossData, no_hit_clear: bool = false) -> int:
+static func calc_boss_hp(boss: BossData, heroic_mode: bool = false) -> int:
+	return int(roundf(float(boss.max_hp) * (1.60 if heroic_mode else 1.0)))
+
+
+static func calc_boss_damage(boss: BossData, heroic_mode: bool = false) -> int:
+	return int(roundf(float(boss.attack_damage) * (1.35 if heroic_mode else 1.0)))
+
+
+static func calc_boss_exp_reward(
+	boss: BossData,
+	no_hit_clear: bool = false,
+	heroic_mode: bool = false
+) -> int:
 	var reward: float = float(boss.base_exp)
+	if heroic_mode:
+		reward *= 2.0
 	if no_hit_clear:
 		reward *= 1.35
 	return maxi(int(roundf(reward)), 1)
 
 
 ## Pity EXP on defeat (like Khazan): rewards learning the boss based on % HP dealt.
-static func calc_pity_exp(boss: BossData, hp_damage_ratio: float) -> int:
+static func calc_pity_exp(boss: BossData, hp_damage_ratio: float, heroic_mode: bool = false) -> int:
 	var clamped: float = clampf(hp_damage_ratio, 0.0, 0.95)
 	if clamped < 0.10:
 		return 0
-	return maxi(int(roundf(float(boss.base_exp) * clamped * 0.22)), 1)
+	var mult: float = 2.0 if heroic_mode else 1.0
+	return maxi(int(roundf(float(boss.base_exp) * mult * clamped * 0.22)), 1)
 
 
 static func roll_boss_loot(

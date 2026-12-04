@@ -1,18 +1,21 @@
 class_name Player
 extends CharacterBody2D
-## 2D Top-Down 360-degree Souls-like player with Dodge i-frames, Parry/Deflect, Riposte, and Mobile Touch support.
+## 2D Top-Down 360-degree Souls-like player: 3-Hit Combo, Weapon Skill, Dodge i-frames, Parry/Deflect, Riposte, and Mobile Touch support.
 
 signal hp_changed(current: int, maximum: int)
 signal stamina_changed(current: float, maximum: float)
 signal flasks_changed(current: int, maximum: int)
+signal skill_cooldown_changed(remaining: float, total: float, skill_name: String)
 signal parry_succeeded(boss: Node2D)
 signal riposte_landed(damage: int)
+signal combat_callout(text: String, color: Color, world_pos: Vector2)
 signal died
 
 enum State {
 	IDLE_MOVE,
 	ATTACK_LIGHT,
 	ATTACK_HEAVY,
+	SKILL,
 	DODGE,
 	PARRY,
 	HEAL,
@@ -20,8 +23,8 @@ enum State {
 	DEAD,
 }
 
-const MOVE_SPEED: float = 112.0
-const DODGE_SPEED: float = 245.0
+const MOVE_SPEED: float = 114.0
+const DODGE_SPEED: float = 248.0
 const DODGE_DURATION: float = 0.30
 const DODGE_IFRAMES: float = 0.24
 const DODGE_STAMINA: float = 20.0
@@ -32,7 +35,8 @@ const PARRY_STAMINA: float = 12.0
 const HEAL_DURATION: float = 0.48
 const STAMINA_REGEN: float = 34.0
 const STAMINA_REGEN_DELAY: float = 0.55
-const INPUT_BUFFER_TIME: float = 0.14
+const INPUT_BUFFER_TIME: float = 0.15
+const COMBO_RESET_TIME: float = 0.70
 
 var state: State = State.IDLE_MOVE
 var max_hp: int = 100
@@ -51,11 +55,15 @@ var _state_timer: float = 0.0
 var _iframe_timer: float = 0.0
 var _parry_active_timer: float = 0.0
 var _stamina_delay_timer: float = 0.0
+var _skill_cd_timer: float = 0.0
+var _combo_step: int = 0
+var _combo_reset_timer: float = 0.0
 var _dodge_dir: Vector2 = Vector2.RIGHT
 var _attack_hit_applied: bool = false
 var _buffered_action: StringName = &""
 var _buffer_timer: float = 0.0
 var _slash_visual_timer: float = 0.0
+var _slash_is_skill: bool = false
 var _parry_flash_timer: float = 0.0
 
 @onready var _sprite: Sprite2D = %Sprite2D
@@ -66,9 +74,11 @@ func _ready() -> void:
 	hp = max_hp
 	max_stamina = GameState.get_max_stamina()
 	stamina = max_stamina
+	var weapon: WeaponData = GameState.get_equipped_weapon()
 	hp_changed.emit(hp, max_hp)
 	stamina_changed.emit(stamina, max_stamina)
 	flasks_changed.emit(flasks, max_flasks)
+	skill_cooldown_changed.emit(0.0, weapon.skill_cooldown, weapon.skill_name)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -78,6 +88,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		queue_action(&"dodge")
 	elif event.is_action_pressed(&"parry"):
 		queue_action(&"parry")
+	elif event.is_action_pressed(&"weapon_skill"):
+		queue_action(&"weapon_skill")
 	elif event.is_action_pressed(&"attack_light"):
 		queue_action(&"attack_light")
 	elif event.is_action_pressed(&"attack_heavy"):
@@ -106,18 +118,23 @@ func receive_boss_attack(damage: int, parryable: bool, attacker: Node2D) -> Stri
 		return &"ignored"
 	if is_parrying() and parryable:
 		_parry_flash_timer = 0.25
-		_iframe_timer = 0.22
-		stamina = minf(stamina + 20.0, max_stamina)
+		_iframe_timer = 0.24
+		stamina = minf(stamina + 22.0, max_stamina)
 		stamina_changed.emit(stamina, max_stamina)
+		AudioManager.play_sfx(&"parry", 0.04)
+		combat_callout.emit("PARRY!", Color(1.0, 0.92, 0.4), global_position + Vector2(0, -28))
 		parry_succeeded.emit(attacker)
 		queue_redraw()
 		return &"parried"
 	if is_invulnerable():
+		combat_callout.emit("DODGE!", Color(0.55, 0.88, 1.0), global_position + Vector2(0, -24))
 		return &"dodged"
 
 	took_damage = true
 	hp = maxi(hp - damage, 0)
 	hp_changed.emit(hp, max_hp)
+	AudioManager.play_sfx(&"hurt")
+	combat_callout.emit("-%d" % damage, Color(1.0, 0.35, 0.35), global_position + Vector2(0, -26))
 	_sprite.modulate = Color(1.0, 0.35, 0.35)
 	if hp <= 0:
 		state = State.DEAD
@@ -132,6 +149,7 @@ func receive_boss_attack(damage: int, parryable: bool, attacker: Node2D) -> Stri
 
 
 func _physics_process(delta: float) -> void:
+	var weapon: WeaponData = GameState.get_equipped_weapon()
 	if _iframe_timer > 0.0:
 		_iframe_timer = maxf(_iframe_timer - delta, 0.0)
 	if _parry_active_timer > 0.0:
@@ -146,6 +164,13 @@ func _physics_process(delta: float) -> void:
 		_buffer_timer = maxf(_buffer_timer - delta, 0.0)
 		if _buffer_timer <= 0.0:
 			_buffered_action = &""
+	if _combo_reset_timer > 0.0:
+		_combo_reset_timer = maxf(_combo_reset_timer - delta, 0.0)
+		if _combo_reset_timer <= 0.0:
+			_combo_step = 0
+	if _skill_cd_timer > 0.0:
+		_skill_cd_timer = maxf(_skill_cd_timer - delta, 0.0)
+		skill_cooldown_changed.emit(_skill_cd_timer, weapon.skill_cooldown, weapon.skill_name)
 
 	if _stamina_delay_timer > 0.0:
 		_stamina_delay_timer = maxf(_stamina_delay_timer - delta, 0.0)
@@ -167,12 +192,12 @@ func _physics_process(delta: float) -> void:
 			velocity = velocity.move_toward(Vector2.ZERO, 600.0 * delta)
 			if _state_timer <= 0.0:
 				_return_to_idle()
-		State.ATTACK_LIGHT, State.ATTACK_HEAVY:
+		State.ATTACK_LIGHT, State.ATTACK_HEAVY, State.SKILL:
 			_state_timer -= delta
-			velocity = velocity.move_toward(Vector2.ZERO, 500.0 * delta)
-			if not _attack_hit_applied and _state_timer <= 0.12:
+			velocity = velocity.move_toward(Vector2.ZERO, 480.0 * delta)
+			if not _attack_hit_applied and _state_timer <= 0.14:
 				_attack_hit_applied = true
-				_apply_melee_hit(state == State.ATTACK_HEAVY)
+				_apply_melee_hit(state == State.ATTACK_HEAVY, state == State.SKILL)
 			if _state_timer <= 0.0:
 				_return_to_idle()
 		State.HEAL:
@@ -221,6 +246,7 @@ func _execute_action(act: StringName, move_vec: Vector2) -> void:
 			_iframe_timer = DODGE_IFRAMES
 			_dodge_dir = move_vec.normalized() if move_vec.length_squared() > 0.01 else facing
 			facing = _dodge_dir
+			AudioManager.play_sfx(&"dodge")
 		&"parry":
 			if not _consume_stamina(PARRY_STAMINA):
 				return
@@ -232,36 +258,56 @@ func _execute_action(act: StringName, move_vec: Vector2) -> void:
 		&"attack_light":
 			if not _consume_stamina(weapon.stamina_cost):
 				return
-			_start_attack(State.ATTACK_LIGHT, weapon.swing_duration)
+			_combo_step = (_combo_step % 3) + 1
+			_combo_reset_timer = COMBO_RESET_TIME
+			_start_attack(State.ATTACK_LIGHT, weapon.swing_duration, false)
+			AudioManager.play_sfx(&"slash")
 		&"attack_heavy":
 			if not _consume_stamina(weapon.stamina_cost * 1.45):
 				return
-			_start_attack(State.ATTACK_HEAVY, weapon.swing_duration * 1.35)
+			_combo_step = 0
+			_start_attack(State.ATTACK_HEAVY, weapon.swing_duration * 1.35, false)
+			AudioManager.play_sfx(&"heavy")
+		&"weapon_skill":
+			if _skill_cd_timer > 0.0:
+				return
+			if not _consume_stamina(weapon.stamina_cost * 1.6):
+				return
+			_combo_step = 0
+			_skill_cd_timer = weapon.skill_cooldown
+			skill_cooldown_changed.emit(_skill_cd_timer, weapon.skill_cooldown, weapon.skill_name)
+			_start_attack(State.SKILL, weapon.swing_duration * 1.4, true)
+			velocity = facing * 170.0
+			AudioManager.play_sfx(&"skill")
+			combat_callout.emit(weapon.skill_name.to_upper() + "!", Color(1.0, 0.85, 0.35), global_position + Vector2(0, -32))
 		&"heal":
 			if flasks <= 0 or hp >= max_hp:
 				return
 			state = State.HEAL
 			_state_timer = HEAL_DURATION
 			_sprite.modulate = Color(0.55, 1.0, 0.65)
+			AudioManager.play_sfx(&"heal")
 
 
-func _start_attack(attack_state: State, duration: float) -> void:
+func _start_attack(attack_state: State, duration: float, is_skill: bool) -> void:
 	state = attack_state
 	_state_timer = duration
 	_attack_hit_applied = false
 	_slash_visual_timer = duration
+	_slash_is_skill = is_skill
 	_face_boss_if_near()
-	velocity = facing * 65.0
+	velocity = facing * (120.0 if _combo_step == 3 else 68.0)
 	queue_redraw()
 
 
-func _apply_melee_hit(is_heavy: bool) -> void:
+func _apply_melee_hit(is_heavy: bool, is_skill: bool) -> void:
 	if not is_instance_valid(target_boss):
 		return
 	var weapon: WeaponData = GameState.get_equipped_weapon()
 	var dist: float = global_position.distance_to(target_boss.global_position)
 	var boss_radius: float = float(target_boss.get("hit_radius")) if target_boss.get("hit_radius") != null else 22.0
-	if dist > weapon.reach_px + boss_radius:
+	var reach_bonus: float = 14.0 if is_skill else 0.0
+	if dist > weapon.reach_px + reach_bonus + boss_radius:
 		return
 
 	var boss_staggered: bool = bool(target_boss.call("is_staggered"))
@@ -270,19 +316,31 @@ func _apply_melee_hit(is_heavy: bool) -> void:
 		int(GameState.stats[&"str"]),
 		int(GameState.stats[&"dex"]),
 		is_heavy,
-		boss_staggered
+		boss_staggered,
+		_combo_step if state == State.ATTACK_LIGHT else 1,
+		is_skill
 	)
-	var posture_dmg: float = weapon.posture_damage * (1.6 if is_heavy else 1.0)
+	var posture_dmg: float = weapon.posture_damage
+	if is_skill:
+		posture_dmg *= weapon.skill_posture_mult
+	elif is_heavy:
+		posture_dmg *= 1.6
+	elif _combo_step == 3:
+		posture_dmg *= 1.35
+
 	target_boss.call("take_player_hit", dmg, posture_dmg, boss_staggered)
 	if boss_staggered:
+		AudioManager.play_sfx(&"riposte")
 		riposte_landed.emit(dmg)
 
 
 func _finish_heal() -> void:
 	flasks = maxi(flasks - 1, 0)
-	hp = mini(hp + int(roundf(float(max_hp) * 0.45)), max_hp)
+	var heal_amt: int = int(roundf(float(max_hp) * 0.45))
+	hp = mini(hp + heal_amt, max_hp)
 	hp_changed.emit(hp, max_hp)
 	flasks_changed.emit(flasks, max_flasks)
+	combat_callout.emit("+%d HP" % heal_amt, Color(0.45, 1.0, 0.55), global_position + Vector2(0, -28))
 
 
 func _consume_stamina(cost: float) -> bool:
@@ -321,9 +379,11 @@ func _state_tag() -> String:
 		State.IDLE_MOVE:
 			return "MOVE" if velocity.length_squared() > 25.0 else "IDLE"
 		State.ATTACK_LIGHT:
-			return "ATK_LIGHT"
+			return "COMBO_%d" % maxi(_combo_step, 1)
 		State.ATTACK_HEAVY:
 			return "ATK_HEAVY"
+		State.SKILL:
+			return "SKILL: %s" % GameState.get_equipped_weapon().skill_name
 		State.DODGE:
 			return "DODGE (i-frames)"
 		State.PARRY:
@@ -348,8 +408,10 @@ func _draw() -> void:
 	if _slash_visual_timer > 0.0:
 		var weapon: WeaponData = GameState.get_equipped_weapon()
 		var base_angle: float = facing.angle()
-		var radius: float = weapon.reach_px
-		draw_arc(Vector2.ZERO, radius, base_angle - 0.85, base_angle + 0.85, 14, weapon.slash_color, 4.0)
+		var radius: float = weapon.reach_px + (14.0 if _slash_is_skill else 0.0)
+		var arc_col: Color = Color(1.0, 0.85, 0.35, 0.95) if _slash_is_skill else weapon.slash_color
+		var width: float = 7.0 if _slash_is_skill else (5.5 if _combo_step == 3 else 4.0)
+		draw_arc(Vector2.ZERO, radius, base_angle - 1.0, base_angle + 1.0, 16, arc_col, width)
 	if state == State.PARRY and _parry_active_timer > 0.0:
 		draw_arc(Vector2.ZERO, 22.0, facing.angle() - 1.1, facing.angle() + 1.1, 12, Color(1.0, 0.92, 0.45, 0.95), 3.0)
 	if _parry_flash_timer > 0.0:

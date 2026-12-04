@@ -6,12 +6,14 @@ extends Control
 @onready var _stats_box: VBoxContainer = %StatsBox
 @onready var _weapons_box: VBoxContainer = %WeaponsBox
 @onready var _bosses_box: VBoxContainer = %BossesBox
+@onready var _btn_toggle_heroic: Button = %BtnToggleHeroic
 @onready var _btn_toggle_mobile: Button = %BtnToggleMobile
 @onready var _btn_toggle_labels: Button = %BtnToggleLabels
 
 
 func _ready() -> void:
 	GameState.state_changed.connect(_refresh_ui)
+	_btn_toggle_heroic.pressed.connect(_on_toggle_heroic_pressed)
 	_btn_toggle_mobile.pressed.connect(_on_toggle_mobile_pressed)
 	_btn_toggle_labels.pressed.connect(_on_toggle_labels_pressed)
 	_refresh_ui()
@@ -19,11 +21,13 @@ func _ready() -> void:
 
 func _refresh_ui() -> void:
 	var cost: int = GameState.get_next_level_cost()
-	_header_label.text = "ASHEN BOSS RUSH  |  LV %d  |  EXP: %d  (อัพเวลใช้ %d EXP)" % [
+	_header_label.text = "ASHEN BOSS RUSH  |  LV %d  |  EXP: %d  (อัพเวล %d)" % [
 		GameState.level,
 		GameState.exp_points,
 		cost,
 	]
+	_btn_toggle_heroic.text = "โหมด: HEROIC (2x EXP)" if GameState.heroic_mode else "โหมด: Normal"
+	_btn_toggle_heroic.modulate = Color(1.0, 0.45, 0.45) if GameState.heroic_mode else Color.WHITE
 	_btn_toggle_mobile.text = "Mobile HUD: %s (M)" % ("ON" if GameState.is_mobile_controls_enabled() else "OFF")
 	_btn_toggle_labels.text = "ป้าย Placeholder: %s (L)" % ("ON" if GameState.show_placeholder_labels else "OFF")
 
@@ -98,7 +102,7 @@ func _refresh_weapons() -> void:
 		)
 		var btn := Button.new()
 		var equipped_tag: String = " [สวมใส่อยู่]" if wid == GameState.equipped_weapon_id else ""
-		btn.text = "[%s] %s (DMG %d)%s" % [w.rarity_label(), w.display_name, dmg, equipped_tag]
+		btn.text = "[%s] %s (DMG %d | Skill: %s)%s" % [w.rarity_label(), w.display_name, dmg, w.skill_name, equipped_tag]
 		btn.modulate = w.rarity_color()
 		btn.disabled = (wid == GameState.equipped_weapon_id)
 		btn.pressed.connect(_on_equip_weapon.bind(wid))
@@ -111,11 +115,14 @@ func _refresh_bosses() -> void:
 
 	for boss: BossData in GameState.get_all_bosses():
 		var clears: int = int(GameState.defeated_bosses.get(boss.id, 0))
+		var exp_preview: int = CombatMath.calc_boss_exp_reward(boss, false, GameState.heroic_mode)
+		var mode_tag: String = " [HEROIC]" if GameState.heroic_mode else ""
 		var btn := Button.new()
-		btn.text = "ท้าสู้: %s — %s | EXP: %d (ชนะแล้ว %d ครั้ง)" % [
+		btn.text = "ท้าสู้: %s%s — %s | EXP: %d (ชนะ %d)" % [
 			boss.display_name,
+			mode_tag,
 			boss.subtitle,
-			boss.base_exp,
+			exp_preview,
 			clears,
 		]
 		btn.pressed.connect(_on_fight_boss.bind(boss.id))
@@ -133,6 +140,11 @@ func _on_equip_weapon(weapon_id: StringName) -> void:
 func _on_fight_boss(boss_id: StringName) -> void:
 	GameState.selected_boss_id = boss_id
 	get_tree().change_scene_to_file("res://scenes/arena/boss_arena.tscn")
+
+
+func _on_toggle_heroic_pressed() -> void:
+	GameState.heroic_mode = not GameState.heroic_mode
+	_refresh_ui()
 
 
 func _on_toggle_mobile_pressed() -> void:

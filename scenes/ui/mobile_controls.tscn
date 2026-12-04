@@ -79,6 +79,15 @@ offset_right = 114.0
 offset_bottom = 66.0
 text = "HEAVY"
 
+[node name="BtnSkill" type="Button" parent="TouchRoot/ActionCluster"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = -8.0
+offset_top = 24.0
+offset_right = 44.0
+offset_bottom = 68.0
+text = "SKILL"
+
 [node name="BtnHeal" type="Button" parent="TouchRoot/ActionCluster"]
 unique_name_in_owner = true
 layout_mode = 0
