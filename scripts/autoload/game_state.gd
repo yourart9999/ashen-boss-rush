@@ -1,0 +1,285 @@
+extends Node
+## Global player progression, weapon/boss catalogs, and JSON save/load (PC & Mobile).
+
+signal state_changed
+
+const SAVE_PATH: String = "user://ashen_boss_rush_save.json"
+
+var level: int = 1
+var exp_points: int = 0
+var stats: Dictionary[StringName, int] = {
+	&"vit": 1,
+	&"end": 1,
+	&"str": 1,
+	&"dex": 1,
+	&"lck": 1,
+}
+
+var owned_weapons: Array[StringName] = [&"rusty_shortsword"]
+var equipped_weapon_id: StringName = &"rusty_shortsword"
+var defeated_bosses: Dictionary[StringName, int] = {}
+var selected_boss_id: StringName = &"iron_warden"
+var force_mobile_hud: bool = false
+
+var last_battle_summary: Dictionary = {}
+
+var _weapons: Dictionary[StringName, WeaponData] = {}
+var _bosses: Dictionary[StringName, BossData] = {}
+var _boss_order: Array[StringName] = []
+var _rng := RandomNumberGenerator.new()
+
+
+func _ready() -> void:
+	_rng.randomize()
+	_build_catalogs()
+	load_game()
+
+
+func is_mobile_controls_enabled() -> bool:
+	return DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or force_mobile_hud
+
+
+func get_weapon(weapon_id: StringName) -> WeaponData:
+	return _weapons.get(weapon_id, _weapons[&"rusty_shortsword"])
+
+
+func get_equipped_weapon() -> WeaponData:
+	return get_weapon(equipped_weapon_id)
+
+
+func get_boss(boss_id: StringName) -> BossData:
+	return _bosses.get(boss_id, _bosses[&"iron_warden"])
+
+
+func get_selected_boss() -> BossData:
+	return get_boss(selected_boss_id)
+
+
+func get_all_bosses() -> Array[BossData]:
+	var result: Array[BossData] = []
+	for id: StringName in _boss_order:
+		result.append(_bosses[id])
+	return result
+
+
+func get_max_hp() -> int:
+	return CombatMath.calc_max_hp(stats[&"vit"])
+
+
+func get_max_stamina() -> float:
+	return CombatMath.calc_max_stamina(stats[&"end"])
+
+
+func get_next_level_cost() -> int:
+	return CombatMath.calc_exp_for_next_level(level)
+
+
+func upgrade_stat(stat_key: StringName) -> bool:
+	if not stats.has(stat_key):
+		return false
+	var cost: int = get_next_level_cost()
+	if exp_points < cost:
+		return false
+	exp_points -= cost
+	level += 1
+	stats[stat_key] = int(stats[stat_key]) + 1
+	save_game()
+	state_changed.emit()
+	return true
+
+
+func equip_weapon(weapon_id: StringName) -> bool:
+	if not owned_weapons.has(weapon_id):
+		return false
+	equipped_weapon_id = weapon_id
+	save_game()
+	state_changed.emit()
+	return true
+
+
+func record_boss_victory(boss: BossData, no_hit_clear: bool) -> Dictionary:
+	var prev_clears: int = int(defeated_bosses.get(boss.id, 0))
+	var is_first_clear: bool = prev_clears == 0
+	defeated_bosses[boss.id] = prev_clears + 1
+
+	var gained_exp: int = CombatMath.calc_boss_exp_reward(boss, no_hit_clear)
+	exp_points += gained_exp
+
+	var dropped_id: StringName = CombatMath.roll_boss_loot(
+		boss,
+		int(stats[&"lck"]),
+		is_first_clear,
+		_rng
+	)
+	var is_new_weapon: bool = false
+	if dropped_id != &"" and _weapons.has(dropped_id):
+		if not owned_weapons.has(dropped_id):
+			owned_weapons.append(dropped_id)
+			is_new_weapon = true
+
+	last_battle_summary = {
+		"victory": true,
+		"boss_name": boss.display_name,
+		"gained_exp": gained_exp,
+		"no_hit": no_hit_clear,
+		"dropped_weapon_id": dropped_id,
+		"is_new_weapon": is_new_weapon,
+	}
+	save_game()
+	state_changed.emit()
+	return last_battle_summary
+
+
+func record_boss_defeat(boss: BossData, hp_damage_ratio: float) -> Dictionary:
+	var pity_exp: int = CombatMath.calc_pity_exp(boss, hp_damage_ratio)
+	exp_points += pity_exp
+	last_battle_summary = {
+		"victory": false,
+		"boss_name": boss.display_name,
+		"gained_exp": pity_exp,
+		"no_hit": false,
+		"dropped_weapon_id": &"",
+		"is_new_weapon": false,
+	}
+	save_game()
+	state_changed.emit()
+	return last_battle_summary
+
+
+func save_game() -> void:
+	var payload: Dictionary = {
+		"level": level,
+		"exp_points": exp_points,
+		"stats": {
+			"vit": stats[&"vit"],
+			"end": stats[&"end"],
+			"str": stats[&"str"],
+			"dex": stats[&"dex"],
+			"lck": stats[&"lck"],
+		},
+		"owned_weapons": owned_weapons.map(func(w: StringName) -> String: return String(w)),
+		"equipped_weapon_id": String(equipped_weapon_id),
+		"defeated_bosses": {},
+	}
+	for k: StringName in defeated_bosses.keys():
+		payload["defeated_bosses"][String(k)] = defeated_bosses[k]
+
+	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if file != null:
+		file.store_string(JSON.stringify(payload, "\t"))
+
+
+func load_game() -> void:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return
+	var file := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	if file == null:
+		return
+	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	if not (parsed is Dictionary):
+		return
+	var data: Dictionary = parsed
+	level = maxi(int(data.get("level", 1)), 1)
+	exp_points = maxi(int(data.get("exp_points", 0)), 0)
+
+	var saved_stats: Dictionary = data.get("stats", {})
+	for key: StringName in stats.keys():
+		stats[key] = maxi(int(saved_stats.get(String(key), 1)), 1)
+
+	var saved_weapons: Array = data.get("owned_weapons", ["rusty_shortsword"])
+	owned_weapons.clear()
+	for w: Variant in saved_weapons:
+		var wid := StringName(str(w))
+		if _weapons.has(wid) and not owned_weapons.has(wid):
+			owned_weapons.append(wid)
+	if owned_weapons.is_empty():
+		owned_weapons.append(&"rusty_shortsword")
+
+	var eq := StringName(str(data.get("equipped_weapon_id", "rusty_shortsword")))
+	equipped_weapon_id = eq if owned_weapons.has(eq) else owned_weapons[0]
+
+	defeated_bosses.clear()
+	var saved_bosses: Dictionary = data.get("defeated_bosses", {})
+	for b_key: Variant in saved_bosses.keys():
+		defeated_bosses[StringName(str(b_key))] = int(saved_bosses[b_key])
+
+
+func _build_catalogs() -> void:
+	_register_weapon(&"rusty_shortsword", "Rusty Shortsword", WeaponData.Rarity.COMMON, 20, 1.65, 16.0, 13.0, 0.9, 0.9, 32.0, 0.22, Color(0.86, 0.90, 0.96, 0.9))
+	_register_weapon(&"wardens_halberd", "Warden's Halberd", WeaponData.Rarity.UNCOMMON, 32, 1.85, 26.0, 18.0, 1.4, 0.5, 44.0, 0.28, Color(0.55, 0.92, 0.68, 0.9))
+	_register_weapon(&"moonlit_katana", "Moonlit Katana", WeaponData.Rarity.RARE, 44, 1.75, 22.0, 12.0, 0.6, 1.7, 38.0, 0.19, Color(0.48, 0.78, 1.0, 0.95))
+	_register_weapon(&"bloodmoon_greatsword", "Bloodmoon Greatsword", WeaponData.Rarity.LEGENDARY, 72, 2.05, 42.0, 22.0, 2.0, 1.1, 52.0, 0.30, Color(1.0, 0.32, 0.38, 0.95))
+
+	var warden := BossData.new()
+	warden.id = &"iron_warden"
+	warden.display_name = "Iron Warden"
+	warden.subtitle = "Tier 1 Mini-Boss (64×64)"
+	warden.tier = 1
+	warden.sprite_size = 64
+	warden.sprite_path = "res://assets/sprites/bosses_64/iron_warden.png"
+	warden.max_hp = 260
+	warden.max_posture = 90.0
+	warden.base_exp = 1000
+	warden.attack_damage = 22
+	warden.move_speed = 66.0
+	warden.attack_range = 46.0
+	warden.has_phase_2 = false
+	warden.guaranteed_first_weapon = &"wardens_halberd"
+	warden.drop_table = [
+		{"weapon_id": &"wardens_halberd", "weight": 65.0},
+		{"weapon_id": &"moonlit_katana", "weight": 35.0},
+	]
+	_bosses[warden.id] = warden
+	_boss_order.append(warden.id)
+
+	var seraph := BossData.new()
+	seraph.id = &"crimson_seraph"
+	seraph.display_name = "Crimson Seraph"
+	seraph.subtitle = "Tier 4 Superboss — ยากวัวตายควายล้ม (128×128)"
+	seraph.tier = 4
+	seraph.sprite_size = 128
+	seraph.sprite_path = "res://assets/sprites/bosses_128/crimson_seraph.png"
+	seraph.max_hp = 920
+	seraph.max_posture = 160.0
+	seraph.base_exp = 45000
+	seraph.attack_damage = 46
+	seraph.move_speed = 86.0
+	seraph.attack_range = 76.0
+	seraph.has_phase_2 = true
+	seraph.guaranteed_first_weapon = &"bloodmoon_greatsword"
+	seraph.drop_table = [
+		{"weapon_id": &"moonlit_katana", "weight": 45.0},
+		{"weapon_id": &"bloodmoon_greatsword", "weight": 55.0},
+	]
+	_bosses[seraph.id] = seraph
+	_boss_order.append(seraph.id)
+
+
+func _register_weapon(
+	id: StringName,
+	w_name: String,
+	rarity: WeaponData.Rarity,
+	base_dmg: int,
+	heavy_mult: float,
+	posture_dmg: float,
+	stamina_cost: float,
+	str_scale: float,
+	dex_scale: float,
+	reach: float,
+	swing_dur: float,
+	color: Color
+) -> void:
+	var w := WeaponData.new()
+	w.id = id
+	w.display_name = w_name
+	w.rarity = rarity
+	w.base_damage = base_dmg
+	w.heavy_multiplier = heavy_mult
+	w.posture_damage = posture_dmg
+	w.stamina_cost = stamina_cost
+	w.str_scaling = str_scale
+	w.dex_scaling = dex_scale
+	w.reach_px = reach
+	w.swing_duration = swing_dur
+	w.slash_color = color
+	_weapons[id] = w

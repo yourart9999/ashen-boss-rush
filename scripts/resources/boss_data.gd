@@ -1,0 +1,20 @@
+class_name BossData
+extends Resource
+## Data-driven boss definition supporting 64x64 mini-bosses and 128x128 superbosses.
+
+@export var id: StringName = &""
+@export var display_name: String = ""
+@export var subtitle: String = ""
+@export var tier: int = 1
+@export var sprite_size: int = 64
+@export var sprite_path: String = "res://assets/sprites/bosses_64/iron_warden.png"
+@export var max_hp: int = 260
+@export var max_posture: float = 100.0
+@export var base_exp: int = 1000
+@export var attack_damage: int = 24
+@export var move_speed: float = 68.0
+@export var attack_range: float = 48.0
+@export var has_phase_2: bool = false
+@export var guaranteed_first_weapon: StringName = &""
+## Array of Dictionaries: [{"weapon_id": &"id", "weight": 40.0}, ...]
+@export var drop_table: Array[Dictionary] = []

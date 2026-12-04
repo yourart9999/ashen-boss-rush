@@ -1,0 +1,89 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/mobile_controls.gd" id="1_mob"]
+
+[node name="MobileControls" type="CanvasLayer"]
+layer = 10
+script = ExtResource("1_mob")
+
+[node name="TouchRoot" type="Control" parent="."]
+unique_name_in_owner = true
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="JoystickArea" type="Control" parent="TouchRoot"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 18.0
+offset_top = -132.0
+offset_right = 148.0
+offset_bottom = -12.0
+grow_vertical = 0
+
+[node name="ActionCluster" type="Control" parent="TouchRoot"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -210.0
+offset_top = -152.0
+offset_right = -12.0
+offset_bottom = -12.0
+grow_horizontal = 0
+grow_vertical = 0
+mouse_filter = 2
+
+[node name="BtnDodge" type="Button" parent="TouchRoot/ActionCluster"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 122.0
+offset_top = 74.0
+offset_right = 188.0
+offset_bottom = 128.0
+text = "DODGE"
+
+[node name="BtnAttack" type="Button" parent="TouchRoot/ActionCluster"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 50.0
+offset_top = 80.0
+offset_right = 114.0
+offset_bottom = 128.0
+text = "ATK"
+
+[node name="BtnParry" type="Button" parent="TouchRoot/ActionCluster"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 122.0
+offset_top = 14.0
+offset_right = 188.0
+offset_bottom = 64.0
+text = "PARRY"
+
+[node name="BtnHeavy" type="Button" parent="TouchRoot/ActionCluster"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 50.0
+offset_top = 20.0
+offset_right = 114.0
+offset_bottom = 66.0
+text = "HEAVY"
+
+[node name="BtnHeal" type="Button" parent="TouchRoot/ActionCluster"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = -8.0
+offset_top = 84.0
+offset_right = 44.0
+offset_bottom = 128.0
+text = "HEAL"

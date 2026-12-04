@@ -1,0 +1,153 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/arena/boss_arena.gd" id="1_arena"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/bosses/boss_base.tscn" id="3_boss"]
+[ext_resource type="PackedScene" path="res://scenes/ui/mobile_controls.tscn" id="4_mob"]
+
+[node name="BossArena" type="Node2D"]
+script = ExtResource("1_arena")
+
+[node name="FloorLayer" type="Node2D" parent="."]
+unique_name_in_owner = true
+
+[node name="YSortEntities" type="Node2D" parent="."]
+unique_name_in_owner = true
+y_sort_enabled = true
+
+[node name="Player" parent="YSortEntities" instance=ExtResource("2_player")]
+unique_name_in_owner = true
+
+[node name="Boss" parent="YSortEntities" instance=ExtResource("3_boss")]
+unique_name_in_owner = true
+
+[node name="Camera2D" type="Camera2D" parent="."]
+unique_name_in_owner = true
+position_smoothing_enabled = true
+position_smoothing_speed = 7.0
+
+[node name="HUD" type="CanvasLayer" parent="."]
+layer = 5
+
+[node name="TopLeftBars" type="VBoxContainer" parent="HUD"]
+offset_left = 10.0
+offset_top = 8.0
+offset_right = 190.0
+offset_bottom = 66.0
+
+[node name="PlayerHPBar" type="ProgressBar" parent="HUD/TopLeftBars"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(170, 14)
+layout_mode = 2
+show_percentage = false
+
+[node name="PlayerStaminaBar" type="ProgressBar" parent="HUD/TopLeftBars"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(150, 10)
+layout_mode = 2
+show_percentage = false
+
+[node name="FlaskLabel" type="Label" parent="HUD/TopLeftBars"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Flask [R]: 3 / 3"
+
+[node name="ControlsHint" type="Label" parent="HUD"]
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -260.0
+offset_top = 8.0
+offset_right = -10.0
+offset_bottom = 30.0
+grow_horizontal = 0
+horizontal_alignment = 2
+text = "WASD:เดิน | Space:หลบ | F:แพร์รี่ | LMB/RMB:ตี | M:ปุ่มมือถือ"
+
+[node name="BossBarBox" type="VBoxContainer" parent="HUD"]
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -190.0
+offset_top = 28.0
+offset_right = 190.0
+offset_bottom = 76.0
+grow_horizontal = 2
+
+[node name="BossNameLabel" type="Label" parent="HUD/BossBarBox"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+text = "Boss Name"
+
+[node name="BossHPBar" type="ProgressBar" parent="HUD/BossBarBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(360, 14)
+layout_mode = 2
+show_percentage = false
+
+[node name="BossPostureBar" type="ProgressBar" parent="HUD/BossBarBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(280, 8)
+layout_mode = 2
+size_flags_horizontal = 4
+show_percentage = false
+
+[node name="BannerLabel" type="Label" parent="HUD"]
+unique_name_in_owner = true
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -200.0
+offset_top = -90.0
+offset_right = 200.0
+offset_bottom = -64.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 1
+text = ""
+
+[node name="ResultPanel" type="PanelContainer" parent="HUD"]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -180.0
+offset_top = -65.0
+offset_right = 180.0
+offset_bottom = 65.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="ResultVBox" type="VBoxContainer" parent="HUD/ResultPanel"]
+layout_mode = 2
+alignment = 1
+
+[node name="ResultLabel" type="Label" parent="HUD/ResultPanel/ResultVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+horizontal_alignment = 1
+autowrap_mode = 3
+text = "RESULT"
+
+[node name="ButtonsRow" type="HBoxContainer" parent="HUD/ResultPanel/ResultVBox"]
+layout_mode = 2
+alignment = 1
+
+[node name="BtnRetry" type="Button" parent="HUD/ResultPanel/ResultVBox/ButtonsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "สู้ใหม่ (Retry)"
+
+[node name="BtnHub" type="Button" parent="HUD/ResultPanel/ResultVBox/ButtonsRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "กลับกองไฟ (Hub)"
+
+[node name="MobileControls" parent="." instance=ExtResource("4_mob")]
+unique_name_in_owner = true

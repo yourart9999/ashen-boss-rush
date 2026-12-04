@@ -1,0 +1,252 @@
+class_name BossBase
+extends CharacterBody2D
+## 2D Top-Down Boss AI supporting 64x64 Mini-Bosses and 128x128 Superbosses with white(parryable)/red(dodge-only) telegraphs.
+
+signal hp_changed(current: int, maximum: int)
+signal posture_changed(current: float, maximum: float)
+signal phase_changed(phase: int)
+signal staggered_started
+signal attack_resolved(outcome: StringName, parryable: bool)
+signal died
+
+enum State {
+	CHASE,
+	TELEGRAPH,
+	ATTACK,
+	RECOVER,
+	STAGGERED,
+	DEAD,
+}
+
+var boss_data: BossData
+var target_player: Node2D = null
+var hit_radius: float = 24.0
+
+var state: State = State.CHASE
+var max_hp: int = 260
+var hp: int = 260
+var max_posture: float = 100.0
+var posture: float = 0.0
+var phase: int = 1
+
+var _state_timer: float = 0.0
+var _attack_dir: Vector2 = Vector2.LEFT
+var _attack_parryable: bool = true
+var _attack_is_aoe: bool = false
+var _attack_hit_applied: bool = false
+var _hit_flash_timer: float = 0.0
+var _attack_counter: int = 0
+
+@onready var _sprite: Sprite2D = %Sprite2D
+
+
+func configure(data: BossData, player: Node2D) -> void:
+	boss_data = data
+	target_player = player
+	max_hp = data.max_hp
+	hp = max_hp
+	max_posture = data.max_posture
+	posture = 0.0
+	phase = 1
+	hit_radius = 22.0 if data.sprite_size <= 64 else 40.0
+
+	var tex := load(data.sprite_path) as Texture2D
+	if tex != null and is_instance_valid(_sprite):
+		_sprite.texture = tex
+
+	hp_changed.emit(hp, max_hp)
+	posture_changed.emit(posture, max_posture)
+
+
+func is_staggered() -> bool:
+	return state == State.STAGGERED
+
+
+func get_hp_damage_ratio() -> float:
+	if max_hp <= 0:
+		return 0.0
+	return clampf(float(max_hp - hp) / float(max_hp), 0.0, 1.0)
+
+
+func take_player_hit(damage: int, posture_damage: float, was_riposte: bool) -> void:
+	if state == State.DEAD:
+		return
+	hp = maxi(hp - damage, 0)
+	_hit_flash_timer = 0.12
+	hp_changed.emit(hp, max_hp)
+
+	if was_riposte and state == State.STAGGERED:
+		posture = 0.0
+		posture_changed.emit(posture, max_posture)
+		state = State.RECOVER
+		_state_timer = 0.55
+	else:
+		add_posture_damage(posture_damage)
+
+	if hp <= 0:
+		state = State.DEAD
+		velocity = Vector2.ZERO
+		queue_redraw()
+		died.emit()
+		return
+
+	if boss_data != null and boss_data.has_phase_2 and phase == 1 and hp <= int(float(max_hp) * 0.5):
+		phase = 2
+		phase_changed.emit(phase)
+
+
+func add_posture_damage(amount: float) -> void:
+	if state == State.DEAD or state == State.STAGGERED:
+		return
+	posture = minf(posture + amount, max_posture)
+	posture_changed.emit(posture, max_posture)
+	if posture >= max_posture:
+		state = State.STAGGERED
+		_state_timer = 2.6
+		velocity = Vector2.ZERO
+		staggered_started.emit()
+		queue_redraw()
+
+
+func _physics_process(delta: float) -> void:
+	if boss_data == null or state == State.DEAD:
+		return
+
+	if _hit_flash_timer > 0.0:
+		_hit_flash_timer = maxf(_hit_flash_timer - delta, 0.0)
+		_sprite.modulate = Color(1.0, 0.45, 0.45)
+	elif state == State.STAGGERED:
+		_sprite.modulate = Color(1.0, 0.88, 0.38)
+	elif phase == 2:
+		_sprite.modulate = Color(1.0, 0.78, 0.82)
+	else:
+		_sprite.modulate = Color.WHITE
+
+	# Slow posture recovery during normal chase
+	if state == State.CHASE and posture > 0.0:
+		posture = maxf(posture - 5.0 * delta, 0.0)
+		posture_changed.emit(posture, max_posture)
+
+	match state:
+		State.CHASE:
+			_process_chase()
+		State.TELEGRAPH:
+			_state_timer -= delta
+			velocity = Vector2.ZERO
+			queue_redraw()
+			if _state_timer <= 0.0:
+				_begin_attack()
+		State.ATTACK:
+			_state_timer -= delta
+			if not _attack_is_aoe:
+				velocity = _attack_dir * (boss_data.move_speed * 2.2)
+			else:
+				velocity = Vector2.ZERO
+			if not _attack_hit_applied and _state_timer <= 0.14:
+				_attack_hit_applied = true
+				_check_hit_player()
+			queue_redraw()
+			if _state_timer <= 0.0:
+				state = State.RECOVER
+				_state_timer = 0.55 if phase == 1 else 0.38
+				queue_redraw()
+		State.RECOVER:
+			_state_timer -= delta
+			velocity = velocity.move_toward(Vector2.ZERO, 450.0 * delta)
+			if _state_timer <= 0.0:
+				state = State.CHASE
+		State.STAGGERED:
+			_state_timer -= delta
+			velocity = Vector2.ZERO
+			queue_redraw()
+			if _state_timer <= 0.0:
+				posture = 0.0
+				posture_changed.emit(posture, max_posture)
+				state = State.CHASE
+				queue_redraw()
+
+	move_and_slide()
+
+
+func _process_chase() -> void:
+	if not is_instance_valid(target_player):
+		velocity = Vector2.ZERO
+		return
+	var to_player: Vector2 = target_player.global_position - global_position
+	var dist: float = to_player.length()
+	if dist > 1.0:
+		_attack_dir = to_player.normalized()
+		if absf(_attack_dir.x) > 0.1:
+			_sprite.flip_h = _attack_dir.x < 0.0
+
+	var speed_mult: float = 1.22 if phase == 2 else 1.0
+	if dist > boss_data.attack_range:
+		velocity = _attack_dir * (boss_data.move_speed * speed_mult)
+	else:
+		_begin_telegraph()
+
+
+func _begin_telegraph() -> void:
+	_attack_counter += 1
+	# Every 3rd attack (or every 2nd in Phase 2) is an unparryable crimson AoE slam -> forces Dodge!
+	var aoe_cadence: int = 2 if phase == 2 else 3
+	_attack_is_aoe = (_attack_counter % aoe_cadence == 0)
+	_attack_parryable = not _attack_is_aoe
+
+	state = State.TELEGRAPH
+	var base_windup: float = 0.68 if _attack_is_aoe else 0.52
+	_state_timer = base_windup * (0.82 if phase == 2 else 1.0)
+	velocity = Vector2.ZERO
+	queue_redraw()
+
+
+func _begin_attack() -> void:
+	state = State.ATTACK
+	_state_timer = 0.24
+	_attack_hit_applied = false
+	queue_redraw()
+
+
+func _check_hit_player() -> void:
+	if not is_instance_valid(target_player):
+		return
+	var dist: float = global_position.distance_to(target_player.global_position)
+	var reach: float = boss_data.attack_range * (1.25 if _attack_is_aoe else 1.1)
+	if dist > reach:
+		return
+
+	var dmg: int = boss_data.attack_damage
+	if phase == 2:
+		dmg = int(roundf(float(dmg) * 1.25))
+
+	var outcome: StringName = target_player.call("receive_boss_attack", dmg, _attack_parryable, self)
+	attack_resolved.emit(outcome, _attack_parryable)
+	if outcome == &"parried":
+		# Successful parry deals huge posture damage & interrupts attack!
+		add_posture_damage(max_posture * 0.45)
+		if state != State.STAGGERED:
+			state = State.RECOVER
+			_state_timer = 0.70
+
+
+func _draw() -> void:
+	if boss_data == null or state == State.DEAD:
+		return
+	var reach: float = boss_data.attack_range * (1.25 if _attack_is_aoe else 1.1)
+	if state == State.TELEGRAPH:
+		var warn_color: Color = Color(1.0, 0.92, 0.48, 0.45) if _attack_parryable else Color(1.0, 0.2, 0.25, 0.45)
+		if _attack_is_aoe:
+			draw_circle(Vector2.ZERO, reach, Color(warn_color.r, warn_color.g, warn_color.b, 0.22))
+			draw_arc(Vector2.ZERO, reach, 0.0, TAU, 32, warn_color, 2.5)
+		else:
+			var ang: float = _attack_dir.angle()
+			draw_arc(Vector2.ZERO, reach, ang - 0.75, ang + 0.75, 16, warn_color, 4.0)
+	elif state == State.ATTACK:
+		var hit_color: Color = Color(1.0, 0.95, 0.85, 0.7) if _attack_parryable else Color(1.0, 0.25, 0.2, 0.65)
+		if _attack_is_aoe:
+			draw_circle(Vector2.ZERO, reach, Color(hit_color.r, hit_color.g, hit_color.b, 0.35))
+		else:
+			var ang: float = _attack_dir.angle()
+			draw_arc(Vector2.ZERO, reach, ang - 0.85, ang + 0.85, 16, hit_color, 6.0)
+	elif state == State.STAGGERED:
+		draw_arc(Vector2.ZERO, hit_radius + 8.0, 0.0, TAU, 24, Color(1.0, 0.86, 0.25, 0.9), 2.5)

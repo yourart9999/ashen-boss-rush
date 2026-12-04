@@ -1,0 +1,86 @@
+extends Node
+## Zero-dependency headless test runner for Ashen Boss Rush.
+## Run with: godot --headless --path . res://tests/verify_logic.tscn
+
+var _passed: int = 0
+var _failed: int = 0
+
+
+func _ready() -> void:
+	_test_stat_scaling()
+	_test_weapon_damage_and_riposte()
+	_test_boss_exp_and_pity_exp()
+	_test_boss_loot_and_first_clear()
+
+	print("Ashen Boss Rush tests: %d passed, %d failed" % [_passed, _failed])
+	get_tree().quit(1 if _failed > 0 else 0)
+
+
+func _check(condition: bool, message: String) -> void:
+	if condition:
+		_passed += 1
+	else:
+		_failed += 1
+		push_error("FAIL: " + message)
+
+
+func _test_stat_scaling() -> void:
+	_check(CombatMath.calc_max_hp(1) == 100, "VIT 1 gives 100 HP")
+	_check(CombatMath.calc_max_hp(5) > CombatMath.calc_max_hp(1), "Higher VIT increases max HP")
+	_check(CombatMath.calc_max_stamina(5) > CombatMath.calc_max_stamina(1), "Higher END increases stamina")
+	_check(
+		CombatMath.calc_exp_for_next_level(5) > CombatMath.calc_exp_for_next_level(1),
+		"EXP cost scales upward with level"
+	)
+
+
+func _test_weapon_damage_and_riposte() -> void:
+	var sword := WeaponData.new()
+	sword.base_damage = 20
+	sword.heavy_multiplier = 1.75
+	sword.str_scaling = 1.2
+	sword.dex_scaling = 0.8
+
+	var light_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, false)
+	var heavy_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, true, false)
+	var riposte_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, true)
+	_check(heavy_dmg > light_dmg, "Heavy attack deals more damage than light attack")
+	_check(riposte_dmg > heavy_dmg, "Riposte critical deals more damage than normal heavy attack")
+
+
+func _test_boss_exp_and_pity_exp() -> void:
+	var mini := BossData.new()
+	mini.base_exp = 1000
+	var superboss := BossData.new()
+	superboss.base_exp = 45000
+
+	_check(
+		CombatMath.calc_boss_exp_reward(superboss, false) > CombatMath.calc_boss_exp_reward(mini, false),
+		"Harder boss awards significantly more EXP"
+	)
+	_check(
+		CombatMath.calc_boss_exp_reward(mini, true) > CombatMath.calc_boss_exp_reward(mini, false),
+		"No-hit clear grants bonus EXP"
+	)
+	_check(CombatMath.calc_pity_exp(superboss, 0.05) == 0, "Less than 10% damage grants 0 pity EXP")
+	_check(CombatMath.calc_pity_exp(superboss, 0.50) > 0, "50% damage on defeat grants pity EXP")
+
+
+func _test_boss_loot_and_first_clear() -> void:
+	var boss := BossData.new()
+	boss.guaranteed_first_weapon = &"bloodmoon_greatsword"
+	boss.drop_table = [
+		{"weapon_id": &"moonlit_katana", "weight": 50.0},
+		{"weapon_id": &"bloodmoon_greatsword", "weight": 50.0},
+	]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	_check(
+		CombatMath.roll_boss_loot(boss, 1, true, rng) == &"bloodmoon_greatsword",
+		"First clear guarantees boss signature weapon"
+	)
+	var repeat_drop: StringName = CombatMath.roll_boss_loot(boss, 10, false, rng)
+	_check(
+		repeat_drop == &"moonlit_katana" or repeat_drop == &"bloodmoon_greatsword",
+		"Repeat clear rolls valid weapon from drop table"
+	)
