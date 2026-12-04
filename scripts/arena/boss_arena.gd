@@ -7,6 +7,7 @@ const ARENA_HALF_H: float = 136.0
 var _shake_strength: float = 0.0
 var _battle_ended: bool = false
 var _boss_data: BossData
+var _pillar_labels: Array[Label] = []
 
 @onready var _floor_layer: Node2D = %FloorLayer
 @onready var _ysort: Node2D = %YSortEntities
@@ -36,6 +37,16 @@ func _ready() -> void:
 	_banner_label.text = ""
 	_btn_retry.pressed.connect(func() -> void: get_tree().reload_current_scene())
 	_btn_hub.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/main/hub_camp.tscn"))
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"toggle_placeholders"):
+		GameState.show_placeholder_labels = not GameState.show_placeholder_labels
+		for lbl: Label in _pillar_labels:
+			if is_instance_valid(lbl):
+				lbl.visible = GameState.show_placeholder_labels
+		_player.queue_redraw()
+		_boss.queue_redraw()
 
 
 func _build_arena_geometry() -> void:
@@ -70,6 +81,13 @@ func _build_arena_geometry() -> void:
 		col.shape = shape
 		col.position = Vector2(0, 4)
 		body.add_child(col)
+		var tag := Label.new()
+		tag.text = "[PILLAR 32x32]"
+		tag.position = Vector2(-34, -26)
+		tag.add_theme_font_size_override("font_size", 7)
+		tag.visible = GameState.show_placeholder_labels
+		body.add_child(tag)
+		_pillar_labels.append(tag)
 		_ysort.add_child(body)
 
 

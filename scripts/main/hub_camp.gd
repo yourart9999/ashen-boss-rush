@@ -7,11 +7,13 @@ extends Control
 @onready var _weapons_box: VBoxContainer = %WeaponsBox
 @onready var _bosses_box: VBoxContainer = %BossesBox
 @onready var _btn_toggle_mobile: Button = %BtnToggleMobile
+@onready var _btn_toggle_labels: Button = %BtnToggleLabels
 
 
 func _ready() -> void:
 	GameState.state_changed.connect(_refresh_ui)
 	_btn_toggle_mobile.pressed.connect(_on_toggle_mobile_pressed)
+	_btn_toggle_labels.pressed.connect(_on_toggle_labels_pressed)
 	_refresh_ui()
 
 
@@ -22,7 +24,8 @@ func _refresh_ui() -> void:
 		GameState.exp_points,
 		cost,
 	]
-	_btn_toggle_mobile.text = "Mobile HUD: %s (กด M)" % ("ON" if GameState.is_mobile_controls_enabled() else "OFF")
+	_btn_toggle_mobile.text = "Mobile HUD: %s (M)" % ("ON" if GameState.is_mobile_controls_enabled() else "OFF")
+	_btn_toggle_labels.text = "ป้าย Placeholder: %s (L)" % ("ON" if GameState.show_placeholder_labels else "OFF")
 
 	_refresh_summary()
 	_refresh_stats(cost)
@@ -134,4 +137,9 @@ func _on_fight_boss(boss_id: StringName) -> void:
 
 func _on_toggle_mobile_pressed() -> void:
 	GameState.force_mobile_hud = not GameState.force_mobile_hud
+	_refresh_ui()
+
+
+func _on_toggle_labels_pressed() -> void:
+	GameState.show_placeholder_labels = not GameState.show_placeholder_labels
 	_refresh_ui()

@@ -48,14 +48,25 @@ func configure(data: BossData, player: Node2D) -> void:
 	max_posture = data.max_posture
 	posture = 0.0
 	phase = 1
-	hit_radius = 22.0 if data.sprite_size <= 64 else 40.0
+	if data.sprite_size <= 64:
+		hit_radius = 22.0
+	elif data.sprite_size <= 96:
+		hit_radius = 30.0
+	else:
+		hit_radius = 40.0
 
-	var tex := load(data.sprite_path) as Texture2D
-	if tex != null and is_instance_valid(_sprite):
-		_sprite.texture = tex
+	var has_tex: bool = data.sprite_path != "" and ResourceLoader.exists(data.sprite_path)
+	if is_instance_valid(_sprite):
+		if has_tex:
+			_sprite.texture = load(data.sprite_path) as Texture2D
+			_sprite.visible = true
+		else:
+			_sprite.texture = null
+			_sprite.visible = false
 
 	hp_changed.emit(hp, max_hp)
 	posture_changed.emit(posture, max_posture)
+	queue_redraw()
 
 
 func is_staggered() -> bool:
@@ -165,6 +176,8 @@ func _physics_process(delta: float) -> void:
 				state = State.CHASE
 				queue_redraw()
 
+	if GameState.show_placeholder_labels or not _sprite.visible:
+		queue_redraw()
 	move_and_slide()
 
 
@@ -229,9 +242,49 @@ func _check_hit_player() -> void:
 			_state_timer = 0.70
 
 
+func _boss_state_tag() -> String:
+	match state:
+		State.CHASE:
+			return "CHASE (P%d)" % phase
+		State.TELEGRAPH:
+			return "WINDUP: PARRY!" if _attack_parryable else "WINDUP: DODGE!"
+		State.ATTACK:
+			return "ATTACK_AOE" if _attack_is_aoe else "ATTACK_SLASH"
+		State.RECOVER:
+			return "RECOVER"
+		State.STAGGERED:
+			return "STAGGERED -> RIPOSTE!"
+		State.DEAD:
+			return "DEAD"
+	return "IDLE"
+
+
 func _draw() -> void:
 	if boss_data == null or state == State.DEAD:
 		return
+
+	var sz: float = float(boss_data.sprite_size)
+	var half: float = sz * 0.5
+	var box := Rect2(-half, -half, sz, sz)
+	var font: Font = ThemeDB.fallback_font
+
+	# Greybox placeholder body when boss has no final sprite yet
+	if not _sprite.visible:
+		var fill_col: Color = Color(0.28, 0.14, 0.22, 0.72) if phase == 1 else Color(0.48, 0.12, 0.18, 0.80)
+		if _hit_flash_timer > 0.0:
+			fill_col = Color(0.95, 0.35, 0.35, 0.85)
+		elif state == State.STAGGERED:
+			fill_col = Color(0.85, 0.72, 0.22, 0.80)
+		draw_rect(box, fill_col, true)
+		draw_rect(box, Color(1.0, 0.82, 0.45, 0.9), false, 2.0)
+		draw_string(font, Vector2(-half + 4.0, -4.0), "%s" % boss_data.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
+		draw_string(font, Vector2(-half + 4.0, 10.0), "[SPRITE %dx%d]" % [boss_data.sprite_size, boss_data.sprite_size], HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.86, 0.55))
+
+	if GameState.show_placeholder_labels:
+		draw_rect(box, Color(1.0, 0.45, 0.45, 0.55), false, 1.0)
+		var tag: String = "BOSS T%d %dx%d | %s" % [boss_data.tier, boss_data.sprite_size, boss_data.sprite_size, _boss_state_tag()]
+		draw_string(font, Vector2(-half - 6.0, -half - 6.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.88, 0.65, 0.95))
+
 	var reach: float = boss_data.attack_range * (1.25 if _attack_is_aoe else 1.1)
 	if state == State.TELEGRAPH:
 		var warn_color: Color = Color(1.0, 0.92, 0.48, 0.45) if _attack_parryable else Color(1.0, 0.2, 0.25, 0.45)

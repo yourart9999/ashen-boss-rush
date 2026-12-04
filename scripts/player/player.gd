@@ -189,6 +189,8 @@ func _physics_process(delta: float) -> void:
 		State.DEAD:
 			velocity = Vector2.ZERO
 
+	if GameState.show_placeholder_labels:
+		queue_redraw()
 	move_and_slide()
 
 
@@ -314,7 +316,35 @@ func _face_boss_if_near() -> void:
 				_sprite.flip_h = facing.x < 0.0
 
 
+func _state_tag() -> String:
+	match state:
+		State.IDLE_MOVE:
+			return "MOVE" if velocity.length_squared() > 25.0 else "IDLE"
+		State.ATTACK_LIGHT:
+			return "ATK_LIGHT"
+		State.ATTACK_HEAVY:
+			return "ATK_HEAVY"
+		State.DODGE:
+			return "DODGE (i-frames)"
+		State.PARRY:
+			return "PARRY ACTIVE" if _parry_active_timer > 0.0 else "PARRY"
+		State.HEAL:
+			return "HEAL"
+		State.HURT:
+			return "HURT"
+		State.DEAD:
+			return "DEAD"
+	return "IDLE"
+
+
 func _draw() -> void:
+	if GameState.show_placeholder_labels:
+		var box := Rect2(-32.0, -32.0, 64.0, 64.0)
+		draw_rect(box, Color(0.35, 0.78, 1.0, 0.55), false, 1.0)
+		var font: Font = ThemeDB.fallback_font
+		var tag: String = "PLAYER 64x64 | %s" % _state_tag()
+		draw_string(font, Vector2(-46.0, -36.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.75, 0.92, 1.0, 0.95))
+
 	if _slash_visual_timer > 0.0:
 		var weapon: WeaponData = GameState.get_equipped_weapon()
 		var base_angle: float = facing.angle()

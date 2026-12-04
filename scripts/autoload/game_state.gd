@@ -20,6 +20,7 @@ var equipped_weapon_id: StringName = &"rusty_shortsword"
 var defeated_bosses: Dictionary[StringName, int] = {}
 var selected_boss_id: StringName = &"iron_warden"
 var force_mobile_hud: bool = false
+var show_placeholder_labels: bool = true
 
 var last_battle_summary: Dictionary = {}
 
@@ -208,6 +209,7 @@ func _build_catalogs() -> void:
 	_register_weapon(&"rusty_shortsword", "Rusty Shortsword", WeaponData.Rarity.COMMON, 20, 1.65, 16.0, 13.0, 0.9, 0.9, 32.0, 0.22, Color(0.86, 0.90, 0.96, 0.9))
 	_register_weapon(&"wardens_halberd", "Warden's Halberd", WeaponData.Rarity.UNCOMMON, 32, 1.85, 26.0, 18.0, 1.4, 0.5, 44.0, 0.28, Color(0.55, 0.92, 0.68, 0.9))
 	_register_weapon(&"moonlit_katana", "Moonlit Katana", WeaponData.Rarity.RARE, 44, 1.75, 22.0, 12.0, 0.6, 1.7, 38.0, 0.19, Color(0.48, 0.78, 1.0, 0.95))
+	_register_weapon(&"ashen_greataxe", "Ashen Dragon Greataxe", WeaponData.Rarity.EPIC, 58, 1.95, 34.0, 20.0, 1.8, 0.7, 48.0, 0.29, Color(0.82, 0.48, 1.0, 0.95))
 	_register_weapon(&"bloodmoon_greatsword", "Bloodmoon Greatsword", WeaponData.Rarity.LEGENDARY, 72, 2.05, 42.0, 22.0, 2.0, 1.1, 52.0, 0.30, Color(1.0, 0.32, 0.38, 0.95))
 
 	var warden := BossData.new()
@@ -232,6 +234,50 @@ func _build_catalogs() -> void:
 	_bosses[warden.id] = warden
 	_boss_order.append(warden.id)
 
+	var hound := BossData.new()
+	hound.id = &"abyssal_hound"
+	hound.display_name = "Abyssal Hound"
+	hound.subtitle = "Tier 2 Main Boss (96×96 — Placeholder)"
+	hound.tier = 2
+	hound.sprite_size = 96
+	hound.sprite_path = ""
+	hound.max_hp = 440
+	hound.max_posture = 115.0
+	hound.base_exp = 5500
+	hound.attack_damage = 30
+	hound.move_speed = 82.0
+	hound.attack_range = 56.0
+	hound.has_phase_2 = false
+	hound.guaranteed_first_weapon = &"moonlit_katana"
+	hound.drop_table = [
+		{"weapon_id": &"moonlit_katana", "weight": 65.0},
+		{"weapon_id": &"ashen_greataxe", "weight": 35.0},
+	]
+	_bosses[hound.id] = hound
+	_boss_order.append(hound.id)
+
+	var dragon := BossData.new()
+	dragon.id = &"ashen_dragon"
+	dragon.display_name = "Ashen Dragon"
+	dragon.subtitle = "Tier 3 Brutal Boss 2 เฟส (128×128 — Placeholder)"
+	dragon.tier = 3
+	dragon.sprite_size = 128
+	dragon.sprite_path = ""
+	dragon.max_hp = 680
+	dragon.max_posture = 140.0
+	dragon.base_exp = 18000
+	dragon.attack_damage = 38
+	dragon.move_speed = 76.0
+	dragon.attack_range = 70.0
+	dragon.has_phase_2 = true
+	dragon.guaranteed_first_weapon = &"ashen_greataxe"
+	dragon.drop_table = [
+		{"weapon_id": &"ashen_greataxe", "weight": 70.0},
+		{"weapon_id": &"bloodmoon_greatsword", "weight": 30.0},
+	]
+	_bosses[dragon.id] = dragon
+	_boss_order.append(dragon.id)
+
 	var seraph := BossData.new()
 	seraph.id = &"crimson_seraph"
 	seraph.display_name = "Crimson Seraph"
@@ -248,7 +294,7 @@ func _build_catalogs() -> void:
 	seraph.has_phase_2 = true
 	seraph.guaranteed_first_weapon = &"bloodmoon_greatsword"
 	seraph.drop_table = [
-		{"weapon_id": &"moonlit_katana", "weight": 45.0},
+		{"weapon_id": &"ashen_greataxe", "weight": 45.0},
 		{"weapon_id": &"bloodmoon_greatsword", "weight": 55.0},
 	]
 	_bosses[seraph.id] = seraph
