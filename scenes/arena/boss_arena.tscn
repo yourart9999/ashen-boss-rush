@@ -86,7 +86,7 @@ offset_right = -54.0
 offset_bottom = 30.0
 grow_horizontal = 0
 horizontal_alignment = 2
-text = "WASD:เดิน | Space:หลบ | F:แพร์รี่ | E:สกิล | Tab:ล็อกเป้า | Esc:หยุด"
+text = "WASD:เดิน | Space:หลบ | F:แพร์รี่ | Q:กันโล่ | E:สกิล | Tab:ล็อก | Esc:หยุด"
 
 [node name="BossBarBox" type="VBoxContainer" parent="HUD"]
 anchors_preset = 5

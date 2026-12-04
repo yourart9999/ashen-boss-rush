@@ -13,6 +13,7 @@ enum MobileHudMode {
 
 var sfx_volume: float = 0.85
 var screen_shake_enabled: bool = true
+var haptics_enabled: bool = true
 var mobile_hud_mode: MobileHudMode = MobileHudMode.AUTO
 var mobile_button_scale: float = 1.0
 var friendly_parry_window: bool = false
@@ -23,6 +24,11 @@ var show_placeholder_labels: bool = true
 func _ready() -> void:
 	load_settings()
 	_apply_audio()
+
+
+func trigger_haptic(duration_ms: int = 30) -> void:
+	if haptics_enabled and (OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()):
+		Input.vibrate_handheld(duration_ms)
 
 
 func is_mobile_hud_visible() -> bool:
@@ -44,6 +50,12 @@ func set_sfx_volume(val: float) -> void:
 
 func set_screen_shake(enabled: bool) -> void:
 	screen_shake_enabled = enabled
+	save_settings()
+	settings_changed.emit()
+
+
+func set_haptics(enabled: bool) -> void:
+	haptics_enabled = enabled
 	save_settings()
 	settings_changed.emit()
 
@@ -92,6 +104,7 @@ func save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("audio", "sfx_volume", sfx_volume)
 	cfg.set_value("gameplay", "screen_shake_enabled", screen_shake_enabled)
+	cfg.set_value("gameplay", "haptics_enabled", haptics_enabled)
 	cfg.set_value("gameplay", "friendly_parry_window", friendly_parry_window)
 	cfg.set_value("gameplay", "auto_lock_on", auto_lock_on)
 	cfg.set_value("mobile", "mobile_hud_mode", int(mobile_hud_mode))
@@ -106,6 +119,7 @@ func load_settings() -> void:
 		return
 	sfx_volume = clampf(float(cfg.get_value("audio", "sfx_volume", 0.85)), 0.0, 1.0)
 	screen_shake_enabled = bool(cfg.get_value("gameplay", "screen_shake_enabled", true))
+	haptics_enabled = bool(cfg.get_value("gameplay", "haptics_enabled", true))
 	friendly_parry_window = bool(cfg.get_value("gameplay", "friendly_parry_window", false))
 	auto_lock_on = bool(cfg.get_value("gameplay", "auto_lock_on", true))
 	var m_mode: int = clampi(int(cfg.get_value("mobile", "mobile_hud_mode", 0)), 0, 2)

@@ -10,6 +10,7 @@ func _ready() -> void:
 	_test_stat_scaling()
 	_test_weapon_damage_and_riposte()
 	_test_weapon_reinforcement_and_shards()
+	_test_guard_bleed_and_respec()
 	_test_boss_exp_and_pity_exp()
 	_test_boss_loot_and_first_clear()
 
@@ -80,6 +81,20 @@ func _test_weapon_reinforcement_and_shards() -> void:
 	_check(
 		CombatMath.calc_gauntlet_bonus_exp(true) > CombatMath.calc_gauntlet_bonus_exp(false),
 		"Heroic Boss Gauntlet awards larger completion bonus EXP"
+	)
+
+
+func _test_guard_bleed_and_respec() -> void:
+	var g_normal: Dictionary = CombatMath.calc_guard_result(40, 0.0, 1.0)
+	var g_titan: Dictionary = CombatMath.calc_guard_result(40, 0.15, 0.70)
+	_check(int(g_normal["hp_damage"]) < 40, "Guard reduces incoming HP damage")
+	_check(int(g_titan["hp_damage"]) < int(g_normal["hp_damage"]), "Titan Shield talisman increases guard reduction")
+	_check(float(g_titan["stamina_cost"]) < float(g_normal["stamina_cost"]), "Titan Shield reduces guard stamina cost")
+	_check(CombatMath.calc_bleed_proc_damage(900) > CombatMath.calc_bleed_proc_damage(260), "Bleed proc scales with boss max HP")
+	_check(CombatMath.calc_total_spent_level_exp(1) == 0, "Level 1 spent EXP is 0")
+	_check(
+		CombatMath.calc_total_spent_level_exp(3) == CombatMath.calc_exp_for_next_level(1) + CombatMath.calc_exp_for_next_level(2),
+		"Respec refunds exact sum of prior level-up EXP"
 	)
 
 

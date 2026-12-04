@@ -1,9 +1,10 @@
 extends Node
-## Global player progression, weapon upgrades (+0..+10), Boss Gauntlet (Boss Rush), and JSON save/load (PC & Mobile).
+## Global player progression, weapon upgrades (+0..+10), Talismans (max 2), Stat Respec, Training Mode, Boss Gauntlet, and JSON save/load.
 
 signal state_changed
 
 const SAVE_PATH: String = "user://ashen_boss_rush_save.json"
+const MAX_EQUIPPED_TALISMANS: int = 2
 
 var level: int = 1
 var exp_points: int = 0
@@ -19,11 +20,16 @@ var stats: Dictionary[StringName, int] = {
 var owned_weapons: Array[StringName] = [&"rusty_shortsword"]
 var weapon_upgrades: Dictionary[StringName, int] = {&"rusty_shortsword": 0}
 var equipped_weapon_id: StringName = &"rusty_shortsword"
+
+var unlocked_talismans: Array[StringName] = [&"parry_crest", &"wind_charm", &"titan_shield"]
+var equipped_talismans: Array[StringName] = [&"parry_crest"]
+
 var defeated_bosses: Dictionary[StringName, int] = {}
 var selected_boss_id: StringName = &"iron_warden"
 var heroic_mode: bool = false
+var training_mode: bool = false
 
-# Boss Rush (Gauntlet) run state (ephemeral, not saved across restarts)
+# Boss Rush (Gauntlet) run state (ephemeral)
 var gauntlet_active: bool = false
 var gauntlet_index: int = 0
 var gauntlet_elapsed_sec: float = 0.0
@@ -35,6 +41,8 @@ var last_battle_summary: Dictionary = {}
 var _weapons: Dictionary[StringName, WeaponData] = {}
 var _bosses: Dictionary[StringName, BossData] = {}
 var _boss_order: Array[StringName] = []
+var _talismans: Dictionary[StringName, TalismanData] = {}
+var _talisman_order: Array[StringName] = []
 var _rng := RandomNumberGenerator.new()
 
 
@@ -83,6 +91,70 @@ func get_all_bosses() -> Array[BossData]:
 	return result
 
 
+func get_all_talismans() -> Array[TalismanData]:
+	var result: Array[TalismanData] = []
+	for id: StringName in _talisman_order:
+		result.append(_talismans[id])
+	return result
+
+
+func get_talisman_bonuses() -> Dictionary:
+	var b: Dictionary = {
+		"parry_window_bonus": 0.0,
+		"parry_posture_mult": 1.0,
+		"dodge_stamina_mult": 1.0,
+		"stamina_regen_mult": 1.0,
+		"guard_damage_reduction_bonus": 0.0,
+		"guard_stamina_mult": 1.0,
+		"bleed_buildup_per_hit": 0.0,
+		"exp_bonus_mult": 1.0,
+		"luck_bonus": 0,
+		"lifesteal_on_parry_riposte": 0,
+	}
+	for tid: StringName in equipped_talismans:
+		if not _talismans.has(tid):
+			continue
+		var t: TalismanData = _talismans[tid]
+		b["parry_window_bonus"] = float(b["parry_window_bonus"]) + t.parry_window_bonus
+		b["parry_posture_mult"] = float(b["parry_posture_mult"]) * t.parry_posture_mult
+		b["dodge_stamina_mult"] = float(b["dodge_stamina_mult"]) * t.dodge_stamina_mult
+		b["stamina_regen_mult"] = float(b["stamina_regen_mult"]) * t.stamina_regen_mult
+		b["guard_damage_reduction_bonus"] = float(b["guard_damage_reduction_bonus"]) + t.guard_damage_reduction_bonus
+		b["guard_stamina_mult"] = float(b["guard_stamina_mult"]) * t.guard_stamina_mult
+		b["bleed_buildup_per_hit"] = float(b["bleed_buildup_per_hit"]) + t.bleed_buildup_per_hit
+		b["exp_bonus_mult"] = float(b["exp_bonus_mult"]) * t.exp_bonus_mult
+		b["luck_bonus"] = int(b["luck_bonus"]) + t.luck_bonus
+		b["lifesteal_on_parry_riposte"] = int(b["lifesteal_on_parry_riposte"]) + t.lifesteal_on_parry_riposte
+	return b
+
+
+func unlock_talisman(talisman_id: StringName) -> bool:
+	if not _talismans.has(talisman_id) or unlocked_talismans.has(talisman_id):
+		return false
+	var t: TalismanData = _talismans[talisman_id]
+	if upgrade_shards < t.unlock_shards:
+		return false
+	upgrade_shards -= t.unlock_shards
+	unlocked_talismans.append(talisman_id)
+	save_game()
+	state_changed.emit()
+	return true
+
+
+func toggle_equip_talisman(talisman_id: StringName) -> bool:
+	if not unlocked_talismans.has(talisman_id):
+		return false
+	if equipped_talismans.has(talisman_id):
+		equipped_talismans.erase(talisman_id)
+	else:
+		if equipped_talismans.size() >= MAX_EQUIPPED_TALISMANS:
+			equipped_talismans.pop_front()
+		equipped_talismans.append(talisman_id)
+	save_game()
+	state_changed.emit()
+	return true
+
+
 func get_max_hp() -> int:
 	return CombatMath.calc_max_hp(stats[&"vit"])
 
@@ -96,13 +168,23 @@ func get_next_level_cost() -> int:
 
 
 func start_single_boss(boss_id: StringName) -> void:
+	training_mode = false
 	gauntlet_active = false
 	gauntlet_index = 0
 	gauntlet_elapsed_sec = 0.0
 	selected_boss_id = boss_id
 
 
+func start_training() -> void:
+	training_mode = true
+	gauntlet_active = false
+	gauntlet_index = 0
+	gauntlet_elapsed_sec = 0.0
+	selected_boss_id = &"iron_warden"
+
+
 func start_gauntlet() -> void:
+	training_mode = false
 	gauntlet_active = true
 	gauntlet_index = 0
 	gauntlet_elapsed_sec = 0.0
@@ -135,6 +217,19 @@ func upgrade_stat(stat_key: StringName) -> bool:
 	return true
 
 
+func respec_stats() -> int:
+	if level <= 1:
+		return 0
+	var refunded: int = CombatMath.calc_total_spent_level_exp(level)
+	exp_points += refunded
+	level = 1
+	for k: StringName in stats.keys():
+		stats[k] = 1
+	save_game()
+	state_changed.emit()
+	return refunded
+
+
 func upgrade_weapon(weapon_id: StringName) -> bool:
 	if not owned_weapons.has(weapon_id):
 		return false
@@ -163,12 +258,31 @@ func equip_weapon(weapon_id: StringName) -> bool:
 
 
 func record_boss_victory(boss: BossData, no_hit_clear: bool, battle_time_sec: float = 0.0) -> Dictionary:
+	if training_mode:
+		last_battle_summary = {
+			"victory": true,
+			"training": true,
+			"boss_name": boss.display_name,
+			"gained_exp": 0,
+			"gained_shards": 0,
+			"no_hit": no_hit_clear,
+			"dropped_weapon_id": &"",
+		}
+		state_changed.emit()
+		return last_battle_summary
+
 	var prev_clears: int = int(defeated_bosses.get(boss.id, 0))
 	var is_first_clear: bool = prev_clears == 0
 	defeated_bosses[boss.id] = prev_clears + 1
 
-	var gained_exp: int = CombatMath.calc_boss_exp_reward(boss, no_hit_clear, heroic_mode)
-	var effective_lck: int = int(stats[&"lck"]) + (5 if heroic_mode else 0)
+	var bonuses: Dictionary = get_talisman_bonuses()
+	var gained_exp: int = CombatMath.calc_boss_exp_reward(
+		boss,
+		no_hit_clear,
+		heroic_mode,
+		float(bonuses["exp_bonus_mult"])
+	)
+	var effective_lck: int = int(stats[&"lck"]) + int(bonuses["luck_bonus"]) + (5 if heroic_mode else 0)
 	var dropped_id: StringName = CombatMath.roll_boss_loot(
 		boss,
 		effective_lck,
@@ -252,9 +366,12 @@ func reset_save_data() -> void:
 	owned_weapons = [&"rusty_shortsword"]
 	weapon_upgrades = {&"rusty_shortsword": 0}
 	equipped_weapon_id = &"rusty_shortsword"
+	unlocked_talismans = [&"parry_crest", &"wind_charm", &"titan_shield"]
+	equipped_talismans = [&"parry_crest"]
 	defeated_bosses.clear()
 	selected_boss_id = &"iron_warden"
 	heroic_mode = false
+	training_mode = false
 	gauntlet_active = false
 	gauntlet_index = 0
 	gauntlet_elapsed_sec = 0.0
@@ -280,6 +397,8 @@ func save_game() -> void:
 		"owned_weapons": owned_weapons.map(func(w: StringName) -> String: return String(w)),
 		"weapon_upgrades": {},
 		"equipped_weapon_id": String(equipped_weapon_id),
+		"unlocked_talismans": unlocked_talismans.map(func(t: StringName) -> String: return String(t)),
+		"equipped_talismans": equipped_talismans.map(func(t: StringName) -> String: return String(t)),
 		"defeated_bosses": {},
 		"gauntlet_clears": gauntlet_clears,
 		"gauntlet_best_time_sec": gauntlet_best_time_sec,
@@ -331,6 +450,23 @@ func load_game() -> void:
 	var eq := StringName(str(data.get("equipped_weapon_id", "rusty_shortsword")))
 	equipped_weapon_id = eq if owned_weapons.has(eq) else owned_weapons[0]
 
+	var saved_t_unlocks: Array = data.get("unlocked_talismans", ["parry_crest", "wind_charm", "titan_shield"])
+	unlocked_talismans.clear()
+	for tv: Variant in saved_t_unlocks:
+		var tid := StringName(str(tv))
+		if _talismans.has(tid) and not unlocked_talismans.has(tid):
+			unlocked_talismans.append(tid)
+	for base_t: StringName in [&"parry_crest", &"wind_charm", &"titan_shield"]:
+		if not unlocked_talismans.has(base_t):
+			unlocked_talismans.append(base_t)
+
+	var saved_t_eq: Array = data.get("equipped_talismans", ["parry_crest"])
+	equipped_talismans.clear()
+	for tv2: Variant in saved_t_eq:
+		var tid2 := StringName(str(tv2))
+		if unlocked_talismans.has(tid2) and not equipped_talismans.has(tid2) and equipped_talismans.size() < MAX_EQUIPPED_TALISMANS:
+			equipped_talismans.append(tid2)
+
 	defeated_bosses.clear()
 	var saved_bosses: Dictionary = data.get("defeated_bosses", {})
 	for b_key: Variant in saved_bosses.keys():
@@ -338,11 +474,18 @@ func load_game() -> void:
 
 
 func _build_catalogs() -> void:
-	_register_weapon(&"rusty_shortsword", "Rusty Shortsword", WeaponData.Rarity.COMMON, 20, 1.65, 16.0, 13.0, 0.9, 0.9, 32.0, 0.22, Color(0.86, 0.90, 0.96, 0.9), "Guard Break")
-	_register_weapon(&"wardens_halberd", "Warden's Halberd", WeaponData.Rarity.UNCOMMON, 32, 1.85, 26.0, 18.0, 1.4, 0.5, 44.0, 0.28, Color(0.55, 0.92, 0.68, 0.9), "Whirlwind Sweep")
-	_register_weapon(&"moonlit_katana", "Moonlit Katana", WeaponData.Rarity.RARE, 44, 1.75, 22.0, 12.0, 0.6, 1.7, 38.0, 0.19, Color(0.48, 0.78, 1.0, 0.95), "Moonlit Dash")
-	_register_weapon(&"ashen_greataxe", "Ashen Dragon Greataxe", WeaponData.Rarity.EPIC, 58, 1.95, 34.0, 20.0, 1.8, 0.7, 48.0, 0.29, Color(0.82, 0.48, 1.0, 0.95), "Dragon Slam")
-	_register_weapon(&"bloodmoon_greatsword", "Bloodmoon Greatsword", WeaponData.Rarity.LEGENDARY, 72, 2.05, 42.0, 22.0, 2.0, 1.1, 52.0, 0.30, Color(1.0, 0.32, 0.38, 0.95), "Bloodmoon Cleave")
+	_register_weapon(&"rusty_shortsword", "Rusty Shortsword", WeaponData.Rarity.COMMON, 20, 1.65, 16.0, 13.0, 0.9, 0.9, 32.0, 0.22, Color(0.86, 0.90, 0.96, 0.9), "Guard Break", 0.0)
+	_register_weapon(&"wardens_halberd", "Warden's Halberd", WeaponData.Rarity.UNCOMMON, 32, 1.85, 26.0, 18.0, 1.4, 0.5, 44.0, 0.28, Color(0.55, 0.92, 0.68, 0.9), "Whirlwind Sweep", 0.0)
+	_register_weapon(&"moonlit_katana", "Moonlit Katana", WeaponData.Rarity.RARE, 44, 1.75, 22.0, 12.0, 0.6, 1.7, 38.0, 0.19, Color(0.48, 0.78, 1.0, 0.95), "Moonlit Dash", 22.0)
+	_register_weapon(&"ashen_greataxe", "Ashen Dragon Greataxe", WeaponData.Rarity.EPIC, 58, 1.95, 34.0, 20.0, 1.8, 0.7, 48.0, 0.29, Color(0.82, 0.48, 1.0, 0.95), "Dragon Slam", 0.0)
+	_register_weapon(&"bloodmoon_greatsword", "Bloodmoon Greatsword", WeaponData.Rarity.LEGENDARY, 72, 2.05, 42.0, 22.0, 2.0, 1.1, 52.0, 0.30, Color(1.0, 0.32, 0.38, 0.95), "Bloodmoon Cleave", 28.0)
+
+	_register_talisman(&"parry_crest", "ตราเหล็กแพร์รี่", "แพร์รี่กว้างขึ้น +0.04s & ทำลาย Posture +25%", 0, 0.04, 1.25, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0, 0)
+	_register_talisman(&"wind_charm", "เครื่องรางสายลม", "หลบเสีย Stamina -25% & รีเจน Stamina +25%", 0, 0.0, 1.0, 0.75, 1.25, 0.0, 1.0, 0.0, 1.0, 0, 0)
+	_register_talisman(&"titan_shield", "ตรามหาโล่", "กันโล่ลดดาเมจเป็น 85% & เสีย Stamina กัน -30%", 0, 0.0, 1.0, 1.0, 1.0, 0.15, 0.70, 0.0, 1.0, 0, 0)
+	_register_talisman(&"crimson_fang", "เขี้ยวโลหิต (Bleed)", "ทุกการตีสะสมเลือดออก +20 (ครบ 100 ระเบิด 11% HP บอส!)", 2, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 20.0, 1.0, 0, 0)
+	_register_talisman(&"greedy_eye", "ดวงตาโลภะ", "EXP บอส +25% & โบนัส LCK +4 สุ่มของแรร์", 3, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.25, 4, 0)
+	_register_talisman(&"vampiric_ring", "แหวนดูดวิญญาณ", "ฟื้นเลือด +14 HP ทุกครั้งที่ Perfect Parry หรือ Riposte", 4, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0, 14)
 
 	var warden := BossData.new()
 	warden.id = &"iron_warden"
@@ -446,7 +589,8 @@ func _register_weapon(
 	reach: float,
 	swing_dur: float,
 	color: Color,
-	skill_name: String = "Guard Break"
+	skill_name: String = "Guard Break",
+	bleed: float = 0.0
 ) -> void:
 	var w := WeaponData.new()
 	w.id = id
@@ -462,4 +606,40 @@ func _register_weapon(
 	w.swing_duration = swing_dur
 	w.slash_color = color
 	w.skill_name = skill_name
+	w.bleed_buildup = bleed
 	_weapons[id] = w
+
+
+func _register_talisman(
+	id: StringName,
+	t_name: String,
+	desc: String,
+	shards_cost: int,
+	parry_win: float,
+	parry_posture: float,
+	dodge_stam: float,
+	stam_regen: float,
+	guard_red: float,
+	guard_stam: float,
+	bleed_hit: float,
+	exp_mult: float,
+	lck_bonus: int,
+	lifesteal: int
+) -> void:
+	var t := TalismanData.new()
+	t.id = id
+	t.display_name = t_name
+	t.description = desc
+	t.unlock_shards = shards_cost
+	t.parry_window_bonus = parry_win
+	t.parry_posture_mult = parry_posture
+	t.dodge_stamina_mult = dodge_stam
+	t.stamina_regen_mult = stam_regen
+	t.guard_damage_reduction_bonus = guard_red
+	t.guard_stamina_mult = guard_stam
+	t.bleed_buildup_per_hit = bleed_hit
+	t.exp_bonus_mult = exp_mult
+	t.luck_bonus = lck_bonus
+	t.lifesteal_on_parry_riposte = lifesteal
+	_talismans[id] = t
+	_talisman_order.append(id)

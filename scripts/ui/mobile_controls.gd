@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal move_vector_changed(vec: Vector2)
 signal action_pressed(action_name: StringName)
+signal guard_changed(held: bool)
 
 const JOYSTICK_RADIUS: float = 34.0
 
@@ -17,6 +18,7 @@ var _joy_knob: Vector2 = Vector2(78.0, 286.0)
 @onready var _btn_heavy: Button = %BtnHeavy
 @onready var _btn_dodge: Button = %BtnDodge
 @onready var _btn_parry: Button = %BtnParry
+@onready var _btn_block: Button = %BtnBlock
 @onready var _btn_skill: Button = %BtnSkill
 @onready var _btn_heal: Button = %BtnHeal
 @onready var _joy_pad: Control = %JoystickArea
@@ -27,6 +29,8 @@ func _ready() -> void:
 	_btn_heavy.button_down.connect(func() -> void: action_pressed.emit(&"attack_heavy"))
 	_btn_dodge.button_down.connect(func() -> void: action_pressed.emit(&"dodge"))
 	_btn_parry.button_down.connect(func() -> void: action_pressed.emit(&"parry"))
+	_btn_block.button_down.connect(func() -> void: guard_changed.emit(true))
+	_btn_block.button_up.connect(func() -> void: guard_changed.emit(false))
 	_btn_skill.button_down.connect(func() -> void: action_pressed.emit(&"weapon_skill"))
 	_btn_heal.button_down.connect(func() -> void: action_pressed.emit(&"heal"))
 	_joy_pad.draw.connect(_draw_joystick)

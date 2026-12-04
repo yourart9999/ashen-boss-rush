@@ -7,6 +7,7 @@ const ARENA_HALF_H: float = 136.0
 var _shake_strength: float = 0.0
 var _battle_ended: bool = false
 var _battle_time: float = 0.0
+var _training_parry_streak: int = 0
 var _boss_data: BossData
 var _pillar_labels: Array[Label] = []
 
@@ -136,11 +137,14 @@ func _wire_entities() -> void:
 	_boss.phase_changed.connect(_on_boss_phase_changed)
 	_boss.staggered_started.connect(_on_boss_staggered)
 	_boss.damage_taken.connect(_on_boss_damage_taken)
+	_boss.bleed_triggered.connect(_on_boss_bleed_triggered)
+	_boss.attack_resolved.connect(_on_boss_attack_resolved)
 	_boss.projectile_requested.connect(_on_boss_projectile_requested)
 	_boss.died.connect(_on_boss_died)
 
 	_mobile_controls.move_vector_changed.connect(func(v: Vector2) -> void: _player.mobile_move_vector = v)
 	_mobile_controls.action_pressed.connect(func(act: StringName) -> void: _player.queue_action(act))
+	_mobile_controls.guard_changed.connect(func(held: bool) -> void: _player.mobile_guard_held = held)
 
 	_on_player_hp_changed(_player.hp, _player.max_hp)
 	_on_player_stamina_changed(_player.stamina, _player.max_stamina)
@@ -180,6 +184,24 @@ func _on_boss_damage_taken(amount: int, is_riposte: bool, world_pos: Vector2) ->
 	_spawn_pixel_burst(_boss.global_position, Color(1.0, 0.42, 0.35) if not is_riposte else Color(1.0, 0.88, 0.3), 12 if is_riposte else 7, 115.0 if is_riposte else 80.0)
 
 
+func _on_boss_bleed_triggered(dmg: int, world_pos: Vector2) -> void:
+	AudioManager.play_sfx(&"bleed")
+	SettingsManager.trigger_haptic(45)
+	_spawn_floating_text("BLEED! -%d" % dmg, Color(1.0, 0.18, 0.28), world_pos)
+	_spawn_pixel_burst(_boss.global_position, Color(0.95, 0.12, 0.22), 18, 145.0, 4.0)
+	_show_banner("BLOOD LOSS! -%d" % dmg)
+
+
+func _on_boss_attack_resolved(outcome: StringName, _parryable: bool) -> void:
+	if not GameState.training_mode:
+		return
+	if outcome == &"parried":
+		_training_parry_streak += 1
+	elif outcome == &"hit":
+		_training_parry_streak = 0
+	_update_gauntlet_label()
+
+
 func _on_boss_projectile_requested(spawn_pos: Vector2, vel: Vector2, dmg: int, parryable: bool) -> void:
 	var proj := BossProjectile.new()
 	proj.global_position = spawn_pos
@@ -199,7 +221,10 @@ func _on_skill_cooldown_changed(remaining: float, _total: float, skill_name: Str
 
 
 func _update_gauntlet_label() -> void:
-	if GameState.gauntlet_active:
+	if GameState.training_mode:
+		_gauntlet_label.visible = true
+		_gauntlet_label.text = "TRAINING (อมตะ) | Parry Streak: %d | กด Esc เพื่อออก" % _training_parry_streak
+	elif GameState.gauntlet_active:
 		var total_t: float = GameState.gauntlet_elapsed_sec + _battle_time
 		_gauntlet_label.visible = true
 		_gauntlet_label.text = "BOSS RUSH %d/%d | %.1f วิ" % [
@@ -352,4 +377,5 @@ func _on_next_gauntlet_boss() -> void:
 
 func _return_to_hub() -> void:
 	GameState.gauntlet_active = false
+	GameState.training_mode = false
 	get_tree().change_scene_to_file("res://scenes/main/hub_camp.tscn")

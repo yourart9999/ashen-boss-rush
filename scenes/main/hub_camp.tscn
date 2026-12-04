@@ -73,18 +73,51 @@ layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 10
 
-[node name="StatsPanel" type="PanelContainer" parent="Margin/MainVBox/Columns"]
+[node name="LeftCol" type="VBoxContainer" parent="Margin/MainVBox/Columns"]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 6
+
+[node name="StatsPanel" type="PanelContainer" parent="Margin/MainVBox/Columns/LeftCol"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="StatsScroll" type="ScrollContainer" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel"]
+layout_mode = 2
+
+[node name="StatsVBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel/StatsScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="StatsVBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/StatsPanel"]
-layout_mode = 2
-
-[node name="StatsTitle" type="Label" parent="Margin/MainVBox/Columns/StatsPanel/StatsVBox"]
+[node name="StatsTitle" type="Label" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel/StatsScroll/StatsVBox"]
 layout_mode = 2
 text = "อัพสแตต (Bonfire)"
 
-[node name="StatsBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/StatsPanel/StatsVBox"]
+[node name="StatsBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel/StatsScroll/StatsVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="BtnRespec" type="Button" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel/StatsScroll/StatsVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "รีเซ็ตสแตตคืน EXP (Respec)"
+
+[node name="TalismansPanel" type="PanelContainer" parent="Margin/MainVBox/Columns/LeftCol"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="TalismansScroll" type="ScrollContainer" parent="Margin/MainVBox/Columns/LeftCol/TalismansPanel"]
+layout_mode = 2
+
+[node name="TalismansVBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/LeftCol/TalismansPanel/TalismansScroll"]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TalismansTitle" type="Label" parent="Margin/MainVBox/Columns/LeftCol/TalismansPanel/TalismansScroll/TalismansVBox"]
+layout_mode = 2
+text = "เครื่องราง Talismans (ใส่ได้สูงสุด 2 ช่อง)"
+
+[node name="TalismansBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/LeftCol/TalismansPanel/TalismansScroll/TalismansVBox"]
 unique_name_in_owner = true
 layout_mode = 2
 

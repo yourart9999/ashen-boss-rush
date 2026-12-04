@@ -7,6 +7,7 @@ signal posture_changed(current: float, maximum: float)
 signal phase_changed(phase: int)
 signal staggered_started
 signal damage_taken(amount: int, is_riposte: bool, world_pos: Vector2)
+signal bleed_triggered(damage: int, world_pos: Vector2)
 signal projectile_requested(spawn_pos: Vector2, vel: Vector2, dmg: int, parryable: bool)
 signal attack_resolved(outcome: StringName, parryable: bool)
 signal died
@@ -37,6 +38,7 @@ var max_hp: int = 260
 var hp: int = 260
 var max_posture: float = 100.0
 var posture: float = 0.0
+var bleed_gauge: float = 0.0
 var phase: int = 1
 
 var _state_timer: float = 0.0
@@ -59,6 +61,7 @@ func configure(data: BossData, player: Node2D) -> void:
 	_base_damage = CombatMath.calc_boss_damage(data, GameState.heroic_mode)
 	max_posture = data.max_posture * (1.25 if GameState.heroic_mode else 1.0)
 	posture = 0.0
+	bleed_gauge = 0.0
 	phase = 1
 	if data.sprite_size <= 64:
 		hit_radius = 22.0
@@ -91,13 +94,22 @@ func get_hp_damage_ratio() -> float:
 	return clampf(float(max_hp - hp) / float(max_hp), 0.0, 1.0)
 
 
-func take_player_hit(damage: int, posture_damage: float, was_riposte: bool) -> void:
+func take_player_hit(damage: int, posture_damage: float, was_riposte: bool, bleed_buildup: float = 0.0) -> void:
 	if state == State.DEAD:
 		return
 	hp = maxi(hp - damage, 0)
 	_hit_flash_timer = 0.12
 	hp_changed.emit(hp, max_hp)
 	damage_taken.emit(damage, was_riposte, global_position + Vector2(0, -hit_radius - 6.0))
+
+	if bleed_buildup > 0.0 and hp > 0:
+		bleed_gauge += bleed_buildup
+		if bleed_gauge >= 100.0:
+			bleed_gauge = 0.0
+			var bleed_dmg: int = CombatMath.calc_bleed_proc_damage(max_hp)
+			hp = maxi(hp - bleed_dmg, 0)
+			hp_changed.emit(hp, max_hp)
+			bleed_triggered.emit(bleed_dmg, global_position + Vector2(0, -hit_radius - 16.0))
 
 	if was_riposte and state == State.STAGGERED:
 		posture = 0.0
@@ -108,6 +120,10 @@ func take_player_hit(damage: int, posture_damage: float, was_riposte: bool) -> v
 		add_posture_damage(posture_damage)
 
 	if hp <= 0:
+		if GameState.training_mode:
+			hp = max_hp
+			hp_changed.emit(hp, max_hp)
+			return
 		state = State.DEAD
 		velocity = Vector2.ZERO
 		queue_redraw()
@@ -149,6 +165,8 @@ func _physics_process(delta: float) -> void:
 	if state == State.CHASE and posture > 0.0:
 		posture = maxf(posture - 5.0 * delta, 0.0)
 		posture_changed.emit(posture, max_posture)
+	if bleed_gauge > 0.0:
+		bleed_gauge = maxf(bleed_gauge - 4.0 * delta, 0.0)
 
 	match state:
 		State.CHASE:
@@ -290,7 +308,9 @@ func _check_hit_player() -> void:
 	var outcome: StringName = target_player.call("receive_boss_attack", dmg, _attack_parryable, self)
 	attack_resolved.emit(outcome, _attack_parryable)
 	if outcome == &"parried":
-		add_posture_damage(max_posture * 0.45)
+		var bonuses: Dictionary = GameState.get_talisman_bonuses()
+		var p_mult: float = float(bonuses.get("parry_posture_mult", 1.0))
+		add_posture_damage(max_posture * 0.45 * p_mult)
 		if state != State.STAGGERED:
 			state = State.RECOVER
 			_state_timer = 0.72
@@ -345,6 +365,12 @@ func _draw() -> void:
 		draw_rect(box, Color(1.0, 0.45, 0.45, 0.55), false, 1.0)
 		var tag: String = "BOSS T%d %dx%d | %s" % [boss_data.tier, boss_data.sprite_size, boss_data.sprite_size, _boss_state_tag()]
 		draw_string(font, Vector2(-half - 6.0, -half - 6.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.88, 0.65, 0.95))
+
+	if bleed_gauge > 1.0:
+		var bw: float = 40.0
+		var fill_w: float = bw * clampf(bleed_gauge / 100.0, 0.0, 1.0)
+		draw_rect(Rect2(-bw * 0.5, half + 4.0, bw, 4.0), Color(0.15, 0.05, 0.08, 0.85), true)
+		draw_rect(Rect2(-bw * 0.5, half + 4.0, fill_w, 4.0), Color(0.95, 0.16, 0.25, 0.95), true)
 
 	if is_locked_on:
 		draw_arc(Vector2.ZERO, 7.0, 0.0, TAU, 16, Color(1.0, 0.92, 0.45, 0.9), 1.5)

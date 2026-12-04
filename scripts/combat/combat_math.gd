@@ -58,6 +58,29 @@ static func calc_exp_for_next_level(current_level: int) -> int:
 	return int(roundf(350.0 * pow(float(lv), 1.45)))
 
 
+static func calc_total_spent_level_exp(current_level: int) -> int:
+	var total: int = 0
+	for lv: int in range(1, maxi(current_level, 1)):
+		total += calc_exp_for_next_level(lv)
+	return total
+
+
+static func calc_bleed_proc_damage(boss_max_hp: int) -> int:
+	return maxi(int(roundf(float(boss_max_hp) * 0.11)), 25)
+
+
+## Returns {"hp_damage": int, "stamina_cost": float} when blocking an incoming hit.
+static func calc_guard_result(
+	incoming_damage: int,
+	reduction_bonus: float = 0.0,
+	stamina_mult: float = 1.0
+) -> Dictionary:
+	var reduction: float = clampf(0.70 + reduction_bonus, 0.50, 0.90)
+	var hp_dmg: int = maxi(int(roundf(float(incoming_damage) * (1.0 - reduction))), 1)
+	var stam_cost: float = maxf(float(incoming_damage) * 0.65 * stamina_mult, 8.0)
+	return {"hp_damage": hp_dmg, "stamina_cost": stam_cost}
+
+
 static func calc_boss_hp(boss: BossData, heroic_mode: bool = false) -> int:
 	return int(roundf(float(boss.max_hp) * (1.60 if heroic_mode else 1.0)))
 
@@ -69,9 +92,10 @@ static func calc_boss_damage(boss: BossData, heroic_mode: bool = false) -> int:
 static func calc_boss_exp_reward(
 	boss: BossData,
 	no_hit_clear: bool = false,
-	heroic_mode: bool = false
+	heroic_mode: bool = false,
+	exp_mult: float = 1.0
 ) -> int:
-	var reward: float = float(boss.base_exp)
+	var reward: float = float(boss.base_exp) * maxf(exp_mult, 1.0)
 	if heroic_mode:
 		reward *= 2.0
 	if no_hit_clear:
