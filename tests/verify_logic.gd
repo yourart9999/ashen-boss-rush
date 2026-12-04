@@ -9,6 +9,7 @@ var _failed: int = 0
 func _ready() -> void:
 	_test_stat_scaling()
 	_test_weapon_damage_and_riposte()
+	_test_weapon_reinforcement_and_shards()
 	_test_boss_exp_and_pity_exp()
 	_test_boss_loot_and_first_clear()
 
@@ -41,15 +42,45 @@ func _test_weapon_damage_and_riposte() -> void:
 	sword.str_scaling = 1.2
 	sword.dex_scaling = 0.8
 
-	var light_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, false, 1, false)
-	var combo3_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, false, 3, false)
-	var heavy_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, true, false, 1, false)
-	var skill_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, false, 1, true)
-	var riposte_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, true, 1, false)
+	var light_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, false, 1, false, 0)
+	var combo3_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, false, 3, false, 0)
+	var heavy_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, true, false, 1, false, 0)
+	var skill_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, false, 1, true, 0)
+	var riposte_dmg: int = CombatMath.calc_weapon_damage(sword, 5, 5, false, true, 1, false, 0)
 	_check(combo3_dmg > light_dmg, "3rd combo hit deals more damage than 1st hit")
 	_check(heavy_dmg > light_dmg, "Heavy attack deals more damage than light attack")
 	_check(skill_dmg > heavy_dmg, "Weapon skill deals more damage than heavy attack")
 	_check(riposte_dmg > heavy_dmg, "Riposte critical deals more damage than normal heavy attack")
+
+
+func _test_weapon_reinforcement_and_shards() -> void:
+	var sword := WeaponData.new()
+	sword.base_damage = 30
+	var dmg_lv0: int = CombatMath.calc_weapon_damage(sword, 3, 3, false, false, 1, false, 0)
+	var dmg_lv5: int = CombatMath.calc_weapon_damage(sword, 3, 3, false, false, 1, false, 5)
+	var dmg_lv10: int = CombatMath.calc_weapon_damage(sword, 3, 3, false, false, 1, false, 10)
+	_check(dmg_lv5 > dmg_lv0 and dmg_lv10 > dmg_lv5, "Weapon upgrade +0 -> +5 -> +10 increases damage")
+	_check(
+		CombatMath.calc_weapon_upgrade_shard_cost(5) > CombatMath.calc_weapon_upgrade_shard_cost(0),
+		"Higher upgrade levels cost more shards"
+	)
+
+	var t1 := BossData.new()
+	t1.tier = 1
+	var t4 := BossData.new()
+	t4.tier = 4
+	_check(
+		CombatMath.calc_boss_shards(t4, false, false) > CombatMath.calc_boss_shards(t1, false, false),
+		"Tier 4 boss drops more upgrade shards than Tier 1"
+	)
+	_check(
+		CombatMath.calc_boss_shards(t1, false, true) > CombatMath.calc_boss_shards(t1, false, false),
+		"Duplicate weapon drop grants bonus shards"
+	)
+	_check(
+		CombatMath.calc_gauntlet_bonus_exp(true) > CombatMath.calc_gauntlet_bonus_exp(false),
+		"Heroic Boss Gauntlet awards larger completion bonus EXP"
+	)
 
 
 func _test_boss_exp_and_pity_exp() -> void:

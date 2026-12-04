@@ -12,6 +12,7 @@ var _joy_center: Vector2 = Vector2(78.0, 286.0)
 var _joy_knob: Vector2 = Vector2(78.0, 286.0)
 
 @onready var _root_control: Control = %TouchRoot
+@onready var _action_cluster: Control = %ActionCluster
 @onready var _btn_attack: Button = %BtnAttack
 @onready var _btn_heavy: Button = %BtnHeavy
 @onready var _btn_dodge: Button = %BtnDodge
@@ -29,11 +30,15 @@ func _ready() -> void:
 	_btn_skill.button_down.connect(func() -> void: action_pressed.emit(&"weapon_skill"))
 	_btn_heal.button_down.connect(func() -> void: action_pressed.emit(&"heal"))
 	_joy_pad.draw.connect(_draw_joystick)
+	SettingsManager.settings_changed.connect(refresh_visibility)
 	refresh_visibility()
 
 
 func refresh_visibility() -> void:
 	_root_control.visible = GameState.is_mobile_controls_enabled()
+	var sc: float = SettingsManager.mobile_button_scale
+	_action_cluster.pivot_offset = _action_cluster.size
+	_action_cluster.scale = Vector2(sc, sc)
 	if not _root_control.visible:
 		_joy_touch_index = -1
 		move_vector_changed.emit(Vector2.ZERO)
@@ -41,8 +46,7 @@ func refresh_visibility() -> void:
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"toggle_mobile_hud"):
-		GameState.force_mobile_hud = not GameState.force_mobile_hud
-		refresh_visibility()
+		SettingsManager.cycle_mobile_hud_mode()
 		return
 
 	if not _root_control.visible:

@@ -1,5 +1,5 @@
 extends Control
-## Bonfire Hub screen: upgrade 5 stats with EXP, equip boss-dropped weapons, and choose a boss to challenge.
+## Bonfire Hub screen: upgrade 5 stats, Forge weapon upgrades (+0..+10), launch Boss Rush Gauntlet or single boss, and open Settings.
 
 @onready var _header_label: Label = %HeaderLabel
 @onready var _summary_label: Label = %SummaryLabel
@@ -7,29 +7,30 @@ extends Control
 @onready var _weapons_box: VBoxContainer = %WeaponsBox
 @onready var _bosses_box: VBoxContainer = %BossesBox
 @onready var _btn_toggle_heroic: Button = %BtnToggleHeroic
-@onready var _btn_toggle_mobile: Button = %BtnToggleMobile
-@onready var _btn_toggle_labels: Button = %BtnToggleLabels
+@onready var _btn_settings: Button = %BtnSettings
+@onready var _btn_title: Button = %BtnTitle
+@onready var _settings_menu: SettingsMenu = %SettingsMenu
 
 
 func _ready() -> void:
 	GameState.state_changed.connect(_refresh_ui)
+	SettingsManager.settings_changed.connect(_refresh_ui)
 	_btn_toggle_heroic.pressed.connect(_on_toggle_heroic_pressed)
-	_btn_toggle_mobile.pressed.connect(_on_toggle_mobile_pressed)
-	_btn_toggle_labels.pressed.connect(_on_toggle_labels_pressed)
+	_btn_settings.pressed.connect(func() -> void: _settings_menu.open_menu())
+	_btn_title.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/main/title_screen.tscn"))
 	_refresh_ui()
 
 
 func _refresh_ui() -> void:
 	var cost: int = GameState.get_next_level_cost()
-	_header_label.text = "ASHEN BOSS RUSH  |  LV %d  |  EXP: %d  (อัพเวล %d)" % [
+	_header_label.text = "LV %d | EXP: %d (อัพเวล %d) | Shards: %d" % [
 		GameState.level,
 		GameState.exp_points,
 		cost,
+		GameState.upgrade_shards,
 	]
-	_btn_toggle_heroic.text = "โหมด: HEROIC (2x EXP)" if GameState.heroic_mode else "โหมด: Normal"
+	_btn_toggle_heroic.text = "HEROIC (2x)" if GameState.heroic_mode else "Normal"
 	_btn_toggle_heroic.modulate = Color(1.0, 0.45, 0.45) if GameState.heroic_mode else Color.WHITE
-	_btn_toggle_mobile.text = "Mobile HUD: %s (M)" % ("ON" if GameState.is_mobile_controls_enabled() else "OFF")
-	_btn_toggle_labels.text = "ป้าย Placeholder: %s (L)" % ("ON" if GameState.show_placeholder_labels else "OFF")
 
 	_refresh_summary()
 	_refresh_stats(cost)
@@ -40,23 +41,28 @@ func _refresh_ui() -> void:
 func _refresh_summary() -> void:
 	var s: Dictionary = GameState.last_battle_summary
 	if s.is_empty():
-		_summary_label.text = "พร้อมท้าทายบอส! กะจังหวะหลบ (Space) หรือแพร์รี่ (F) เมื่อเห็นแสงสีขาว-ทอง"
+		_summary_label.text = "พร้อมท้าทายบอส! กะจังหวะหลบ (Space) หรือแพร์รี่ (F) เมื่อเห็นแสงขาว-ทอง | กด E ใช้สกิลอาวุธ | Tab ล็อกเป้า"
 		return
 	if bool(s.get("victory", false)):
-		var msg: String = "ชนะ %s! ได้รับ +%d EXP" % [str(s["boss_name"]), int(s["gained_exp"])]
+		var msg: String = "ชนะ %s! +%d EXP | +%d Shards" % [
+			str(s["boss_name"]),
+			int(s["gained_exp"]),
+			int(s.get("gained_shards", 0)),
+		]
+		if bool(s.get("gauntlet_completed", false)):
+			msg += " | พิชิต BOSS RUSH สำเร็จ! (%.1f วิ)" % float(s.get("gauntlet_time", 0.0))
 		if bool(s.get("no_hit", false)):
 			msg += " (No-Hit +35%!)"
 		var drop_id: StringName = s.get("dropped_weapon_id", &"")
 		if drop_id != &"":
 			var w: WeaponData = GameState.get_weapon(drop_id)
-			msg += " | ดรอป: [%s] %s%s" % [
-				w.rarity_label(),
-				w.display_name,
-				" (ใหม่!)" if bool(s.get("is_new_weapon", false)) else "",
-			]
+			if bool(s.get("is_duplicate_drop", false)):
+				msg += " | ดรอปซ้ำ %s -> แปลงเป็น Shards เพิ่ม!" % w.display_name
+			else:
+				msg += " | ดรอป: [%s] %s (ใหม่!)" % [w.rarity_label(), w.display_name]
 		_summary_label.text = msg
 	else:
-		_summary_label.text = "พ่ายแพ้ต่อ %s — ได้รับ EXP ปลอบใจ +%d EXP (อัพสแตตแล้วกลับไปแก้มือ!)" % [
+		_summary_label.text = "พ่ายแพ้ต่อ %s — ได้รับ EXP ปลอบใจ +%d EXP (อัพสแตต/ตีบวกอาวุธแล้วกลับไปแก้มือ!)" % [
 			str(s["boss_name"]),
 			int(s["gained_exp"]),
 		]
@@ -95,23 +101,58 @@ func _refresh_weapons() -> void:
 
 	for wid: StringName in GameState.owned_weapons:
 		var w: WeaponData = GameState.get_weapon(wid)
+		var up_lv: int = GameState.get_weapon_upgrade_level(wid)
 		var dmg: int = CombatMath.calc_weapon_damage(
 			w,
 			int(GameState.stats[&"str"]),
-			int(GameState.stats[&"dex"])
+			int(GameState.stats[&"dex"]),
+			false,
+			false,
+			1,
+			false,
+			up_lv
 		)
-		var btn := Button.new()
-		var equipped_tag: String = " [สวมใส่อยู่]" if wid == GameState.equipped_weapon_id else ""
-		btn.text = "[%s] %s (DMG %d | Skill: %s)%s" % [w.rarity_label(), w.display_name, dmg, w.skill_name, equipped_tag]
-		btn.modulate = w.rarity_color()
-		btn.disabled = (wid == GameState.equipped_weapon_id)
-		btn.pressed.connect(_on_equip_weapon.bind(wid))
-		_weapons_box.add_child(btn)
+		var row := HBoxContainer.new()
+		var equip_btn := Button.new()
+		var equipped_tag: String = " [ใส่]" if wid == GameState.equipped_weapon_id else ""
+		var plus_tag: String = " +%d" % up_lv if up_lv > 0 else ""
+		equip_btn.text = "[%s] %s%s (DMG %d | %s)%s" % [w.rarity_label(), w.display_name, plus_tag, dmg, w.skill_name, equipped_tag]
+		equip_btn.modulate = w.rarity_color()
+		equip_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		equip_btn.disabled = (wid == GameState.equipped_weapon_id)
+		equip_btn.pressed.connect(_on_equip_weapon.bind(wid))
+
+		var forge_btn := Button.new()
+		if up_lv >= CombatMath.MAX_WEAPON_UPGRADE:
+			forge_btn.text = "MAX"
+			forge_btn.disabled = true
+		else:
+			var sc: int = CombatMath.calc_weapon_upgrade_shard_cost(up_lv)
+			var ec: int = CombatMath.calc_weapon_upgrade_exp_cost(up_lv)
+			forge_btn.text = "ตีบวก (%dS/%dE)" % [sc, ec]
+			forge_btn.disabled = (GameState.upgrade_shards < sc or GameState.exp_points < ec)
+			forge_btn.pressed.connect(_on_upgrade_weapon.bind(wid))
+
+		row.add_child(equip_btn)
+		row.add_child(forge_btn)
+		_weapons_box.add_child(row)
 
 
 func _refresh_bosses() -> void:
 	for child: Node in _bosses_box.get_children():
 		child.queue_free()
+
+	var gauntlet_btn := Button.new()
+	var bonus_exp: int = CombatMath.calc_gauntlet_bonus_exp(GameState.heroic_mode)
+	var best_txt: String = " | สถิติ %.1f วิ" % GameState.gauntlet_best_time_sec if GameState.gauntlet_best_time_sec > 0.0 else ""
+	gauntlet_btn.text = "★ BOSS RUSH GAUNTLET (4 บอสต่อเนื่อง%s) โบนัส +%d EXP%s" % [
+		" HEROIC" if GameState.heroic_mode else "",
+		bonus_exp,
+		best_txt,
+	]
+	gauntlet_btn.modulate = Color(1.0, 0.85, 0.38)
+	gauntlet_btn.pressed.connect(_on_start_gauntlet)
+	_bosses_box.add_child(gauntlet_btn)
 
 	for boss: BossData in GameState.get_all_bosses():
 		var clears: int = int(GameState.defeated_bosses.get(boss.id, 0))
@@ -137,21 +178,21 @@ func _on_equip_weapon(weapon_id: StringName) -> void:
 	GameState.equip_weapon(weapon_id)
 
 
+func _on_upgrade_weapon(weapon_id: StringName) -> void:
+	if GameState.upgrade_weapon(weapon_id):
+		AudioManager.play_sfx(&"parry", 0.03)
+
+
 func _on_fight_boss(boss_id: StringName) -> void:
-	GameState.selected_boss_id = boss_id
+	GameState.start_single_boss(boss_id)
+	get_tree().change_scene_to_file("res://scenes/arena/boss_arena.tscn")
+
+
+func _on_start_gauntlet() -> void:
+	GameState.start_gauntlet()
 	get_tree().change_scene_to_file("res://scenes/arena/boss_arena.tscn")
 
 
 func _on_toggle_heroic_pressed() -> void:
 	GameState.heroic_mode = not GameState.heroic_mode
-	_refresh_ui()
-
-
-func _on_toggle_mobile_pressed() -> void:
-	GameState.force_mobile_hud = not GameState.force_mobile_hud
-	_refresh_ui()
-
-
-func _on_toggle_labels_pressed() -> void:
-	GameState.show_placeholder_labels = not GameState.show_placeholder_labels
 	_refresh_ui()

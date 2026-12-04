@@ -1,0 +1,118 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/settings_menu.gd" id="1_set"]
+
+[node name="SettingsMenu" type="CanvasLayer"]
+process_mode = 3
+layer = 30
+script = ExtResource("1_set")
+
+[node name="Backdrop" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.03, 0.03, 0.05, 0.78)
+
+[node name="CenterPanel" type="PanelContainer" parent="."]
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -210.0
+offset_top = -148.0
+offset_right = 210.0
+offset_bottom = 148.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Margin" type="MarginContainer" parent="CenterPanel"]
+layout_mode = 2
+theme_override_constants/margin_left = 14
+theme_override_constants/margin_top = 10
+theme_override_constants/margin_right = 14
+theme_override_constants/margin_bottom = 10
+
+[node name="VBox" type="VBoxContainer" parent="CenterPanel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Title" type="Label" parent="CenterPanel/Margin/VBox"]
+layout_mode = 2
+horizontal_alignment = 1
+text = "ตั้งค่าเกม (SETTINGS)"
+
+[node name="VolumeRow" type="HBoxContainer" parent="CenterPanel/Margin/VBox"]
+layout_mode = 2
+
+[node name="VolumeLabel" type="Label" parent="CenterPanel/Margin/VBox/VolumeRow"]
+layout_mode = 2
+text = "ระดับเสียง SFX:"
+
+[node name="VolumeSlider" type="HSlider" parent="CenterPanel/Margin/VBox/VolumeRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+value = 85.0
+
+[node name="VolumeValue" type="Label" parent="CenterPanel/Margin/VBox/VolumeRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+horizontal_alignment = 2
+text = "85%"
+
+[node name="BtnShake" type="Button" parent="CenterPanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "สั่นหน้าจอ: เปิด"
+
+[node name="BtnMobileMode" type="Button" parent="CenterPanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "ปุ่มสัมผัสมือถือ: อัตโนมัติ"
+
+[node name="ScaleRow" type="HBoxContainer" parent="CenterPanel/Margin/VBox"]
+layout_mode = 2
+
+[node name="ScaleLabel" type="Label" parent="CenterPanel/Margin/VBox/ScaleRow"]
+layout_mode = 2
+text = "ขนาดปุ่มมือถือ:"
+
+[node name="ScaleSlider" type="HSlider" parent="CenterPanel/Margin/VBox/ScaleRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 75.0
+max_value = 135.0
+value = 100.0
+
+[node name="ScaleValue" type="Label" parent="CenterPanel/Margin/VBox/ScaleRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(40, 0)
+layout_mode = 2
+horizontal_alignment = 2
+text = "100%"
+
+[node name="BtnParryAssist" type="Button" parent="CenterPanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "ช่วงเวลาแพร์รี่: มาตรฐาน Souls"
+
+[node name="BtnLockOn" type="Button" parent="CenterPanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "ล็อกเป้าบอสอัตโนมัติ: เปิด"
+
+[node name="BtnPlaceholders" type="Button" parent="CenterPanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "ป้าย Placeholder: เปิด"
+
+[node name="BtnClose" type="Button" parent="CenterPanel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "ปิด (Close)"

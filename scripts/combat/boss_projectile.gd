@@ -34,6 +34,6 @@ func _draw() -> void:
 	var col: Color = Color(1.0, 0.88, 0.42, 0.92) if parryable else Color(1.0, 0.25, 0.30, 0.92)
 	draw_circle(Vector2.ZERO, 8.0, col)
 	draw_arc(Vector2.ZERO, 10.0, 0.0, TAU, 16, Color.WHITE, 1.5)
-	if GameState.show_placeholder_labels:
+	if GameState.is_placeholder_labels_enabled():
 		draw_rect(Rect2(-16.0, -16.0, 32.0, 32.0), Color(col.r, col.g, col.b, 0.45), false, 1.0)
 		draw_string(ThemeDB.fallback_font, Vector2(-22.0, -18.0), "[PROJ 32x32]", HORIZONTAL_ALIGNMENT_LEFT, -1, 7, col)

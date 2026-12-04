@@ -30,6 +30,7 @@ enum AttackPattern {
 var boss_data: BossData
 var target_player: Node2D = null
 var hit_radius: float = 24.0
+var is_locked_on: bool = true
 
 var state: State = State.CHASE
 var max_hp: int = 260
@@ -195,7 +196,7 @@ func _physics_process(delta: float) -> void:
 				state = State.CHASE
 				queue_redraw()
 
-	if GameState.show_placeholder_labels or not _sprite.visible:
+	if GameState.is_placeholder_labels_enabled() or not _sprite.visible:
 		queue_redraw()
 	move_and_slide()
 
@@ -340,10 +341,14 @@ func _draw() -> void:
 		draw_string(font, Vector2(-half + 4.0, -4.0), "%s" % boss_data.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
 		draw_string(font, Vector2(-half + 4.0, 10.0), "[SPRITE %dx%d]" % [boss_data.sprite_size, boss_data.sprite_size], HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.86, 0.55))
 
-	if GameState.show_placeholder_labels:
+	if GameState.is_placeholder_labels_enabled():
 		draw_rect(box, Color(1.0, 0.45, 0.45, 0.55), false, 1.0)
 		var tag: String = "BOSS T%d %dx%d | %s" % [boss_data.tier, boss_data.sprite_size, boss_data.sprite_size, _boss_state_tag()]
 		draw_string(font, Vector2(-half - 6.0, -half - 6.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.88, 0.65, 0.95))
+
+	if is_locked_on:
+		draw_arc(Vector2.ZERO, 7.0, 0.0, TAU, 16, Color(1.0, 0.92, 0.45, 0.9), 1.5)
+		draw_circle(Vector2.ZERO, 2.0, Color(1.0, 0.95, 0.75, 0.95))
 
 	var reach: float = boss_data.attack_range * (1.28 if _pattern == AttackPattern.AOE_SLAM else 1.12)
 	if state == State.TELEGRAPH:

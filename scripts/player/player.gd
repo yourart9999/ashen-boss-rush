@@ -8,6 +8,8 @@ signal flasks_changed(current: int, maximum: int)
 signal skill_cooldown_changed(remaining: float, total: float, skill_name: String)
 signal parry_succeeded(boss: Node2D)
 signal riposte_landed(damage: int)
+signal dodge_started(world_pos: Vector2)
+signal lock_on_changed(locked: bool)
 signal combat_callout(text: String, color: Color, world_pos: Vector2)
 signal died
 
@@ -46,6 +48,7 @@ var stamina: float = 80.0
 var flasks: int = 3
 var max_flasks: int = 3
 var took_damage: bool = false
+var lock_on_enabled: bool = true
 
 var facing: Vector2 = Vector2.RIGHT
 var mobile_move_vector: Vector2 = Vector2.ZERO
@@ -74,15 +77,21 @@ func _ready() -> void:
 	hp = max_hp
 	max_stamina = GameState.get_max_stamina()
 	stamina = max_stamina
+	lock_on_enabled = SettingsManager.auto_lock_on
 	var weapon: WeaponData = GameState.get_equipped_weapon()
 	hp_changed.emit(hp, max_hp)
 	stamina_changed.emit(stamina, max_stamina)
 	flasks_changed.emit(flasks, max_flasks)
 	skill_cooldown_changed.emit(0.0, weapon.skill_cooldown, weapon.skill_name)
+	lock_on_changed.emit(lock_on_enabled)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if state == State.DEAD:
+		return
+	if event.is_action_pressed(&"lock_on"):
+		lock_on_enabled = not lock_on_enabled
+		lock_on_changed.emit(lock_on_enabled)
 		return
 	if event.is_action_pressed(&"dodge"):
 		queue_action(&"dodge")
@@ -214,7 +223,7 @@ func _physics_process(delta: float) -> void:
 		State.DEAD:
 			velocity = Vector2.ZERO
 
-	if GameState.show_placeholder_labels:
+	if GameState.is_placeholder_labels_enabled():
 		queue_redraw()
 	move_and_slide()
 
@@ -247,12 +256,16 @@ func _execute_action(act: StringName, move_vec: Vector2) -> void:
 			_dodge_dir = move_vec.normalized() if move_vec.length_squared() > 0.01 else facing
 			facing = _dodge_dir
 			AudioManager.play_sfx(&"dodge")
+			dodge_started.emit(global_position + Vector2(0, 14))
 		&"parry":
 			if not _consume_stamina(PARRY_STAMINA):
 				return
 			state = State.PARRY
 			_state_timer = PARRY_DURATION
-			_parry_active_timer = PARRY_ACTIVE_MOBILE if GameState.is_mobile_controls_enabled() else PARRY_ACTIVE_PC
+			var base_win: float = PARRY_ACTIVE_MOBILE if GameState.is_mobile_controls_enabled() else PARRY_ACTIVE_PC
+			if SettingsManager.friendly_parry_window:
+				base_win += 0.06
+			_parry_active_timer = base_win
 			_face_boss_if_near()
 			queue_redraw()
 		&"attack_light":
@@ -311,6 +324,7 @@ func _apply_melee_hit(is_heavy: bool, is_skill: bool) -> void:
 		return
 
 	var boss_staggered: bool = bool(target_boss.call("is_staggered"))
+	var up_lv: int = GameState.get_weapon_upgrade_level(weapon.id)
 	var dmg: int = CombatMath.calc_weapon_damage(
 		weapon,
 		int(GameState.stats[&"str"]),
@@ -318,7 +332,8 @@ func _apply_melee_hit(is_heavy: bool, is_skill: bool) -> void:
 		is_heavy,
 		boss_staggered,
 		_combo_step if state == State.ATTACK_LIGHT else 1,
-		is_skill
+		is_skill,
+		up_lv
 	)
 	var posture_dmg: float = weapon.posture_damage
 	if is_skill:
@@ -366,7 +381,7 @@ func _get_move_input() -> Vector2:
 
 
 func _face_boss_if_near() -> void:
-	if is_instance_valid(target_boss):
+	if lock_on_enabled and is_instance_valid(target_boss):
 		var to_boss: Vector2 = target_boss.global_position - global_position
 		if to_boss.length_squared() > 1.0:
 			facing = to_boss.normalized()
@@ -398,7 +413,7 @@ func _state_tag() -> String:
 
 
 func _draw() -> void:
-	if GameState.show_placeholder_labels:
+	if GameState.is_placeholder_labels_enabled():
 		var box := Rect2(-32.0, -32.0, 64.0, 64.0)
 		draw_rect(box, Color(0.35, 0.78, 1.0, 0.55), false, 1.0)
 		var font: Font = ThemeDB.fallback_font

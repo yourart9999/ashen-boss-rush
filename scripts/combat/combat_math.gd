@@ -1,11 +1,12 @@
 class_name CombatMath
 extends RefCounted
-## Pure combat, stat-scaling, EXP, and boss-loot math (100% unit-testable headless).
+## Pure combat, stat-scaling, weapon reinforcement (+0..+10), EXP, shards, and boss-loot math (100% headless-testable).
 
 const BASE_HP: int = 100
 const HP_PER_VIT: int = 18
 const BASE_STAMINA: float = 80.0
 const STAMINA_PER_END: float = 10.0
+const MAX_WEAPON_UPGRADE: int = 10
 
 
 static func calc_max_hp(vit: int) -> int:
@@ -23,11 +24,14 @@ static func calc_weapon_damage(
 	is_heavy: bool = false,
 	is_riposte: bool = false,
 	combo_step: int = 1,
-	is_skill: bool = false
+	is_skill: bool = false,
+	upgrade_level: int = 0
 ) -> int:
 	var str_bonus: float = float(maxi(strength - 1, 0)) * 2.2 * weapon.str_scaling
 	var dex_bonus: float = float(maxi(dexterity - 1, 0)) * 2.0 * weapon.dex_scaling
-	var raw: float = float(weapon.base_damage) + str_bonus + dex_bonus
+	var clamped_up: int = clampi(upgrade_level, 0, MAX_WEAPON_UPGRADE)
+	var upgrade_mult: float = 1.0 + float(clamped_up) * 0.12
+	var raw: float = (float(weapon.base_damage) + str_bonus + dex_bonus) * upgrade_mult
 	if is_skill:
 		raw *= weapon.skill_multiplier
 	elif is_heavy:
@@ -37,6 +41,16 @@ static func calc_weapon_damage(
 	if is_riposte:
 		raw *= 2.4 + float(maxi(dexterity - 1, 0)) * 0.04
 	return maxi(int(roundf(raw)), 1)
+
+
+static func calc_weapon_upgrade_shard_cost(current_upgrade: int) -> int:
+	var lv: int = clampi(current_upgrade, 0, MAX_WEAPON_UPGRADE - 1)
+	return 1 + lv
+
+
+static func calc_weapon_upgrade_exp_cost(current_upgrade: int) -> int:
+	var lv: int = clampi(current_upgrade, 0, MAX_WEAPON_UPGRADE - 1)
+	return int(roundf(300.0 * pow(float(lv + 1), 1.4)))
 
 
 static func calc_exp_for_next_level(current_level: int) -> int:
@@ -65,6 +79,23 @@ static func calc_boss_exp_reward(
 	return maxi(int(roundf(reward)), 1)
 
 
+static func calc_boss_shards(
+	boss: BossData,
+	heroic_mode: bool = false,
+	duplicate_drop: bool = false
+) -> int:
+	var base: int = int(pow(2.0, float(maxi(boss.tier - 1, 0))))
+	if heroic_mode:
+		base *= 2
+	if duplicate_drop:
+		base += maxi(boss.tier, 1)
+	return maxi(base, 1)
+
+
+static func calc_gauntlet_bonus_exp(heroic_mode: bool = false) -> int:
+	return 70000 if heroic_mode else 30000
+
+
 ## Pity EXP on defeat (like Khazan): rewards learning the boss based on % HP dealt.
 static func calc_pity_exp(boss: BossData, hp_damage_ratio: float, heroic_mode: bool = false) -> int:
 	var clamped: float = clampf(hp_damage_ratio, 0.0, 0.95)
@@ -85,7 +116,7 @@ static func roll_boss_loot(
 	if boss.drop_table.is_empty():
 		return &""
 
-	# Higher LCK shifts weight slightly toward later (rarer) entries in drop_table.
+	# Higher LCK shifts weight toward later (rarer) entries in drop_table.
 	var luck_factor: float = 1.0 + float(maxi(luck - 1, 0)) * 0.06
 	var total_weight: float = 0.0
 	var adjusted: Array[Dictionary] = []

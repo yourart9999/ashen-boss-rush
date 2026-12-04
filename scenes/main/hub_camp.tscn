@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/main/hub_camp.gd" id="1_hub"]
+[ext_resource type="PackedScene" path="res://scenes/ui/settings_menu.tscn" id="2_settings"]
 
 [node name="HubCamp" type="Control"]
 layout_mode = 3
@@ -27,17 +28,18 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
 
 [node name="MainVBox" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
-theme_override_constants/separation = 8
+theme_override_constants/separation = 6
 
 [node name="TopBar" type="HBoxContainer" parent="Margin/MainVBox"]
 layout_mode = 2
+theme_override_constants/separation = 6
 
 [node name="HeaderLabel" type="Label" parent="Margin/MainVBox/TopBar"]
 unique_name_in_owner = true
@@ -48,17 +50,17 @@ text = "ASHEN BOSS RUSH"
 [node name="BtnToggleHeroic" type="Button" parent="Margin/MainVBox/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "โหมด: Normal"
+text = "Normal"
 
-[node name="BtnToggleLabels" type="Button" parent="Margin/MainVBox/TopBar"]
+[node name="BtnSettings" type="Button" parent="Margin/MainVBox/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "ป้าย Placeholder: ON (L)"
+text = "ตั้งค่า"
 
-[node name="BtnToggleMobile" type="Button" parent="Margin/MainVBox/TopBar"]
+[node name="BtnTitle" type="Button" parent="Margin/MainVBox/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
-text = "Mobile HUD: OFF"
+text = "หน้าหลัก"
 
 [node name="SummaryLabel" type="Label" parent="Margin/MainVBox"]
 unique_name_in_owner = true
@@ -69,7 +71,7 @@ text = "พร้อมท้าทายบอส!"
 [node name="Columns" type="HBoxContainer" parent="Margin/MainVBox"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 12
+theme_override_constants/separation = 10
 
 [node name="StatsPanel" type="PanelContainer" parent="Margin/MainVBox/Columns"]
 layout_mode = 2
@@ -89,20 +91,25 @@ layout_mode = 2
 [node name="RightCol" type="VBoxContainer" parent="Margin/MainVBox/Columns"]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 8
+size_flags_stretch_ratio = 1.45
+theme_override_constants/separation = 6
 
 [node name="WeaponsPanel" type="PanelContainer" parent="Margin/MainVBox/Columns/RightCol"]
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="WeaponsVBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/WeaponsPanel"]
+[node name="WeaponsScroll" type="ScrollContainer" parent="Margin/MainVBox/Columns/RightCol/WeaponsPanel"]
 layout_mode = 2
 
-[node name="WeaponsTitle" type="Label" parent="Margin/MainVBox/Columns/RightCol/WeaponsPanel/WeaponsVBox"]
+[node name="WeaponsVBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/WeaponsPanel/WeaponsScroll"]
 layout_mode = 2
-text = "อาวุธที่ครอบครอง"
+size_flags_horizontal = 3
 
-[node name="WeaponsBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/WeaponsPanel/WeaponsVBox"]
+[node name="WeaponsTitle" type="Label" parent="Margin/MainVBox/Columns/RightCol/WeaponsPanel/WeaponsScroll/WeaponsVBox"]
+layout_mode = 2
+text = "อาวุธ & โรงตีเหล็ก (+0 ถึง +10)"
+
+[node name="WeaponsBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/WeaponsPanel/WeaponsScroll/WeaponsVBox"]
 unique_name_in_owner = true
 layout_mode = 2
 
@@ -110,13 +117,20 @@ layout_mode = 2
 layout_mode = 2
 size_flags_vertical = 3
 
-[node name="BossesVBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/BossesPanel"]
+[node name="BossesScroll" type="ScrollContainer" parent="Margin/MainVBox/Columns/RightCol/BossesPanel"]
 layout_mode = 2
 
-[node name="BossesTitle" type="Label" parent="Margin/MainVBox/Columns/RightCol/BossesPanel/BossesVBox"]
+[node name="BossesVBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/BossesPanel/BossesScroll"]
 layout_mode = 2
-text = "เลือกบอสท้าประลอง"
+size_flags_horizontal = 3
 
-[node name="BossesBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/BossesPanel/BossesVBox"]
+[node name="BossesTitle" type="Label" parent="Margin/MainVBox/Columns/RightCol/BossesPanel/BossesScroll/BossesVBox"]
+layout_mode = 2
+text = "เลือกบอสท้าประลอง / Boss Rush"
+
+[node name="BossesBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/BossesPanel/BossesScroll/BossesVBox"]
 unique_name_in_owner = true
 layout_mode = 2
+
+[node name="SettingsMenu" parent="." instance=ExtResource("2_settings")]
+unique_name_in_owner = true

@@ -1,5 +1,5 @@
 extends Node
-## Global player progression, weapon/boss catalogs, and JSON save/load (PC & Mobile).
+## Global player progression, weapon upgrades (+0..+10), Boss Gauntlet (Boss Rush), and JSON save/load (PC & Mobile).
 
 signal state_changed
 
@@ -7,6 +7,7 @@ const SAVE_PATH: String = "user://ashen_boss_rush_save.json"
 
 var level: int = 1
 var exp_points: int = 0
+var upgrade_shards: int = 0
 var stats: Dictionary[StringName, int] = {
 	&"vit": 1,
 	&"end": 1,
@@ -16,12 +17,18 @@ var stats: Dictionary[StringName, int] = {
 }
 
 var owned_weapons: Array[StringName] = [&"rusty_shortsword"]
+var weapon_upgrades: Dictionary[StringName, int] = {&"rusty_shortsword": 0}
 var equipped_weapon_id: StringName = &"rusty_shortsword"
 var defeated_bosses: Dictionary[StringName, int] = {}
 var selected_boss_id: StringName = &"iron_warden"
 var heroic_mode: bool = false
-var force_mobile_hud: bool = false
-var show_placeholder_labels: bool = true
+
+# Boss Rush (Gauntlet) run state (ephemeral, not saved across restarts)
+var gauntlet_active: bool = false
+var gauntlet_index: int = 0
+var gauntlet_elapsed_sec: float = 0.0
+var gauntlet_best_time_sec: float = 0.0
+var gauntlet_clears: int = 0
 
 var last_battle_summary: Dictionary = {}
 
@@ -37,8 +44,16 @@ func _ready() -> void:
 	load_game()
 
 
+func has_save_file() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)
+
+
 func is_mobile_controls_enabled() -> bool:
-	return DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or force_mobile_hud
+	return SettingsManager.is_mobile_hud_visible()
+
+
+func is_placeholder_labels_enabled() -> bool:
+	return SettingsManager.show_placeholder_labels
 
 
 func get_weapon(weapon_id: StringName) -> WeaponData:
@@ -47,6 +62,10 @@ func get_weapon(weapon_id: StringName) -> WeaponData:
 
 func get_equipped_weapon() -> WeaponData:
 	return get_weapon(equipped_weapon_id)
+
+
+func get_weapon_upgrade_level(weapon_id: StringName) -> int:
+	return clampi(int(weapon_upgrades.get(weapon_id, 0)), 0, CombatMath.MAX_WEAPON_UPGRADE)
 
 
 func get_boss(boss_id: StringName) -> BossData:
@@ -76,6 +95,32 @@ func get_next_level_cost() -> int:
 	return CombatMath.calc_exp_for_next_level(level)
 
 
+func start_single_boss(boss_id: StringName) -> void:
+	gauntlet_active = false
+	gauntlet_index = 0
+	gauntlet_elapsed_sec = 0.0
+	selected_boss_id = boss_id
+
+
+func start_gauntlet() -> void:
+	gauntlet_active = true
+	gauntlet_index = 0
+	gauntlet_elapsed_sec = 0.0
+	selected_boss_id = _boss_order[0]
+
+
+func has_next_gauntlet_boss() -> bool:
+	return gauntlet_active and (gauntlet_index + 1) < _boss_order.size()
+
+
+func advance_gauntlet() -> bool:
+	if not has_next_gauntlet_boss():
+		return false
+	gauntlet_index += 1
+	selected_boss_id = _boss_order[gauntlet_index]
+	return true
+
+
 func upgrade_stat(stat_key: StringName) -> bool:
 	if not stats.has(stat_key):
 		return false
@@ -90,6 +135,24 @@ func upgrade_stat(stat_key: StringName) -> bool:
 	return true
 
 
+func upgrade_weapon(weapon_id: StringName) -> bool:
+	if not owned_weapons.has(weapon_id):
+		return false
+	var cur_lv: int = get_weapon_upgrade_level(weapon_id)
+	if cur_lv >= CombatMath.MAX_WEAPON_UPGRADE:
+		return false
+	var shard_cost: int = CombatMath.calc_weapon_upgrade_shard_cost(cur_lv)
+	var exp_cost: int = CombatMath.calc_weapon_upgrade_exp_cost(cur_lv)
+	if upgrade_shards < shard_cost or exp_points < exp_cost:
+		return false
+	upgrade_shards -= shard_cost
+	exp_points -= exp_cost
+	weapon_upgrades[weapon_id] = cur_lv + 1
+	save_game()
+	state_changed.emit()
+	return true
+
+
 func equip_weapon(weapon_id: StringName) -> bool:
 	if not owned_weapons.has(weapon_id):
 		return false
@@ -99,14 +162,12 @@ func equip_weapon(weapon_id: StringName) -> bool:
 	return true
 
 
-func record_boss_victory(boss: BossData, no_hit_clear: bool) -> Dictionary:
+func record_boss_victory(boss: BossData, no_hit_clear: bool, battle_time_sec: float = 0.0) -> Dictionary:
 	var prev_clears: int = int(defeated_bosses.get(boss.id, 0))
 	var is_first_clear: bool = prev_clears == 0
 	defeated_bosses[boss.id] = prev_clears + 1
 
 	var gained_exp: int = CombatMath.calc_boss_exp_reward(boss, no_hit_clear, heroic_mode)
-	exp_points += gained_exp
-
 	var effective_lck: int = int(stats[&"lck"]) + (5 if heroic_mode else 0)
 	var dropped_id: StringName = CombatMath.roll_boss_loot(
 		boss,
@@ -115,19 +176,47 @@ func record_boss_victory(boss: BossData, no_hit_clear: bool) -> Dictionary:
 		_rng
 	)
 	var is_new_weapon: bool = false
+	var is_duplicate_drop: bool = false
 	if dropped_id != &"" and _weapons.has(dropped_id):
 		if not owned_weapons.has(dropped_id):
 			owned_weapons.append(dropped_id)
+			weapon_upgrades[dropped_id] = 0
 			is_new_weapon = true
+		else:
+			is_duplicate_drop = true
+
+	var gained_shards: int = CombatMath.calc_boss_shards(boss, heroic_mode, is_duplicate_drop)
+	var gauntlet_completed: bool = false
+	var gauntlet_bonus_exp: int = 0
+
+	if gauntlet_active:
+		gauntlet_elapsed_sec += battle_time_sec
+		if not has_next_gauntlet_boss():
+			gauntlet_completed = true
+			gauntlet_clears += 1
+			gauntlet_bonus_exp = CombatMath.calc_gauntlet_bonus_exp(heroic_mode)
+			gained_exp += gauntlet_bonus_exp
+			gained_shards += 10 if heroic_mode else 5
+			if gauntlet_best_time_sec <= 0.0 or gauntlet_elapsed_sec < gauntlet_best_time_sec:
+				gauntlet_best_time_sec = gauntlet_elapsed_sec
+			gauntlet_active = false
+
+	exp_points += gained_exp
+	upgrade_shards += gained_shards
 
 	last_battle_summary = {
 		"victory": true,
 		"boss_name": boss.display_name,
 		"heroic": heroic_mode,
 		"gained_exp": gained_exp,
+		"gained_shards": gained_shards,
 		"no_hit": no_hit_clear,
 		"dropped_weapon_id": dropped_id,
 		"is_new_weapon": is_new_weapon,
+		"is_duplicate_drop": is_duplicate_drop,
+		"gauntlet_completed": gauntlet_completed,
+		"gauntlet_bonus_exp": gauntlet_bonus_exp,
+		"gauntlet_time": gauntlet_elapsed_sec,
 	}
 	save_game()
 	state_changed.emit()
@@ -137,24 +226,50 @@ func record_boss_victory(boss: BossData, no_hit_clear: bool) -> Dictionary:
 func record_boss_defeat(boss: BossData, hp_damage_ratio: float) -> Dictionary:
 	var pity_exp: int = CombatMath.calc_pity_exp(boss, hp_damage_ratio, heroic_mode)
 	exp_points += pity_exp
+	gauntlet_active = false
 	last_battle_summary = {
 		"victory": false,
 		"boss_name": boss.display_name,
 		"heroic": heroic_mode,
 		"gained_exp": pity_exp,
+		"gained_shards": 0,
 		"no_hit": false,
 		"dropped_weapon_id": &"",
 		"is_new_weapon": false,
+		"is_duplicate_drop": false,
+		"gauntlet_completed": false,
 	}
 	save_game()
 	state_changed.emit()
 	return last_battle_summary
 
 
+func reset_save_data() -> void:
+	level = 1
+	exp_points = 0
+	upgrade_shards = 0
+	stats = {&"vit": 1, &"end": 1, &"str": 1, &"dex": 1, &"lck": 1}
+	owned_weapons = [&"rusty_shortsword"]
+	weapon_upgrades = {&"rusty_shortsword": 0}
+	equipped_weapon_id = &"rusty_shortsword"
+	defeated_bosses.clear()
+	selected_boss_id = &"iron_warden"
+	heroic_mode = false
+	gauntlet_active = false
+	gauntlet_index = 0
+	gauntlet_elapsed_sec = 0.0
+	gauntlet_best_time_sec = 0.0
+	gauntlet_clears = 0
+	last_battle_summary.clear()
+	save_game()
+	state_changed.emit()
+
+
 func save_game() -> void:
 	var payload: Dictionary = {
 		"level": level,
 		"exp_points": exp_points,
+		"upgrade_shards": upgrade_shards,
 		"stats": {
 			"vit": stats[&"vit"],
 			"end": stats[&"end"],
@@ -163,9 +278,14 @@ func save_game() -> void:
 			"lck": stats[&"lck"],
 		},
 		"owned_weapons": owned_weapons.map(func(w: StringName) -> String: return String(w)),
+		"weapon_upgrades": {},
 		"equipped_weapon_id": String(equipped_weapon_id),
 		"defeated_bosses": {},
+		"gauntlet_clears": gauntlet_clears,
+		"gauntlet_best_time_sec": gauntlet_best_time_sec,
 	}
+	for wk: StringName in weapon_upgrades.keys():
+		payload["weapon_upgrades"][String(wk)] = weapon_upgrades[wk]
 	for k: StringName in defeated_bosses.keys():
 		payload["defeated_bosses"][String(k)] = defeated_bosses[k]
 
@@ -186,6 +306,9 @@ func load_game() -> void:
 	var data: Dictionary = parsed
 	level = maxi(int(data.get("level", 1)), 1)
 	exp_points = maxi(int(data.get("exp_points", 0)), 0)
+	upgrade_shards = maxi(int(data.get("upgrade_shards", 0)), 0)
+	gauntlet_clears = maxi(int(data.get("gauntlet_clears", 0)), 0)
+	gauntlet_best_time_sec = maxf(float(data.get("gauntlet_best_time_sec", 0.0)), 0.0)
 
 	var saved_stats: Dictionary = data.get("stats", {})
 	for key: StringName in stats.keys():
@@ -199,6 +322,11 @@ func load_game() -> void:
 			owned_weapons.append(wid)
 	if owned_weapons.is_empty():
 		owned_weapons.append(&"rusty_shortsword")
+
+	weapon_upgrades.clear()
+	var saved_upgrades: Dictionary = data.get("weapon_upgrades", {})
+	for wid: StringName in owned_weapons:
+		weapon_upgrades[wid] = clampi(int(saved_upgrades.get(String(wid), 0)), 0, CombatMath.MAX_WEAPON_UPGRADE)
 
 	var eq := StringName(str(data.get("equipped_weapon_id", "rusty_shortsword")))
 	equipped_weapon_id = eq if owned_weapons.has(eq) else owned_weapons[0]

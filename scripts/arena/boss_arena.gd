@@ -1,11 +1,12 @@
 extends Node2D
-## 2D Top-Down Boss Arena controller: builds 32x32 tile floor/pillars, wires Player + Boss, Hitstop, Camera, and HUD.
+## 2D Top-Down Boss Arena controller: 32x32 tiles/pillars, PauseMenu, Lock-On, PixelBurst VFX, Gauntlet flow, and HUD.
 
 const ARENA_HALF_W: float = 240.0
 const ARENA_HALF_H: float = 136.0
 
 var _shake_strength: float = 0.0
 var _battle_ended: bool = false
+var _battle_time: float = 0.0
 var _boss_data: BossData
 var _pillar_labels: Array[Label] = []
 
@@ -15,17 +16,21 @@ var _pillar_labels: Array[Label] = []
 @onready var _boss: BossBase = %Boss
 @onready var _camera: Camera2D = %Camera2D
 @onready var _mobile_controls: MobileControls = %MobileControls
+@onready var _pause_menu: PauseMenu = %PauseMenu
 
 @onready var _player_hp_bar: ProgressBar = %PlayerHPBar
 @onready var _player_stamina_bar: ProgressBar = %PlayerStaminaBar
 @onready var _flask_label: Label = %FlaskLabel
 @onready var _skill_label: Label = %SkillLabel
+@onready var _gauntlet_label: Label = %GauntletLabel
+@onready var _btn_pause: Button = %BtnPause
 @onready var _boss_name_label: Label = %BossNameLabel
 @onready var _boss_hp_bar: ProgressBar = %BossHPBar
 @onready var _boss_posture_bar: ProgressBar = %BossPostureBar
 @onready var _banner_label: Label = %BannerLabel
 @onready var _result_panel: PanelContainer = %ResultPanel
 @onready var _result_label: Label = %ResultLabel
+@onready var _btn_next_boss: Button = %BtnNextBoss
 @onready var _btn_retry: Button = %BtnRetry
 @onready var _btn_hub: Button = %BtnHub
 
@@ -35,19 +40,33 @@ func _ready() -> void:
 	_build_arena_geometry()
 	_wire_entities()
 	_result_panel.visible = false
+	_btn_next_boss.visible = false
 	_banner_label.text = ""
+	_btn_pause.pressed.connect(func() -> void: _pause_menu.toggle_pause())
+	_pause_menu.retry_requested.connect(func() -> void: get_tree().reload_current_scene())
+	_pause_menu.hub_requested.connect(_return_to_hub)
+	_btn_next_boss.pressed.connect(_on_next_gauntlet_boss)
 	_btn_retry.pressed.connect(func() -> void: get_tree().reload_current_scene())
-	_btn_hub.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/main/hub_camp.tscn"))
+	_btn_hub.pressed.connect(_return_to_hub)
+	SettingsManager.settings_changed.connect(_on_settings_changed)
+	_update_gauntlet_label()
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"pause") and not _battle_ended:
+		_pause_menu.toggle_pause()
+		return
 	if event.is_action_pressed(&"toggle_placeholders"):
-		GameState.show_placeholder_labels = not GameState.show_placeholder_labels
-		for lbl: Label in _pillar_labels:
-			if is_instance_valid(lbl):
-				lbl.visible = GameState.show_placeholder_labels
-		_player.queue_redraw()
-		_boss.queue_redraw()
+		SettingsManager.set_placeholder_labels(not SettingsManager.show_placeholder_labels)
+
+
+func _on_settings_changed() -> void:
+	var show_lbl: bool = GameState.is_placeholder_labels_enabled()
+	for lbl: Label in _pillar_labels:
+		if is_instance_valid(lbl):
+			lbl.visible = show_lbl
+	_player.queue_redraw()
+	_boss.queue_redraw()
 
 
 func _build_arena_geometry() -> void:
@@ -61,7 +80,6 @@ func _build_arena_geometry() -> void:
 				tile.position = Vector2(float(x), float(y))
 				_floor_layer.add_child(tile)
 
-	# 4 gothic 32x32 stone pillars for tactical positioning
 	var pillar_tex := load("res://assets/sprites/tiles_32/arena_pillar.png") as Texture2D
 	var pillar_positions: Array[Vector2] = [
 		Vector2(-128, -64),
@@ -86,7 +104,7 @@ func _build_arena_geometry() -> void:
 		tag.text = "[PILLAR 32x32]"
 		tag.position = Vector2(-34, -26)
 		tag.add_theme_font_size_override("font_size", 7)
-		tag.visible = GameState.show_placeholder_labels
+		tag.visible = GameState.is_placeholder_labels_enabled()
 		body.add_child(tag)
 		_pillar_labels.append(tag)
 		_ysort.add_child(body)
@@ -97,6 +115,7 @@ func _wire_entities() -> void:
 	_boss.position = Vector2(105, 0)
 	_player.target_boss = _boss
 	_boss.configure(_boss_data, _player)
+	_boss.is_locked_on = _player.lock_on_enabled
 
 	var mode_tag: String = " [HEROIC]" if GameState.heroic_mode else ""
 	_boss_name_label.text = "%s%s — %s" % [_boss_data.display_name, mode_tag, _boss_data.subtitle]
@@ -105,6 +124,8 @@ func _wire_entities() -> void:
 	_player.stamina_changed.connect(_on_player_stamina_changed)
 	_player.flasks_changed.connect(_on_player_flasks_changed)
 	_player.skill_cooldown_changed.connect(_on_skill_cooldown_changed)
+	_player.lock_on_changed.connect(_on_lock_on_changed)
+	_player.dodge_started.connect(_on_player_dodge_started)
 	_player.combat_callout.connect(_spawn_floating_text)
 	_player.parry_succeeded.connect(_on_parry_succeeded)
 	_player.riposte_landed.connect(_on_riposte_landed)
@@ -136,10 +157,27 @@ func _spawn_floating_text(text: String, color: Color, world_pos: Vector2) -> voi
 	add_child(ft)
 
 
+func _spawn_pixel_burst(world_pos: Vector2, color: Color, count: int = 10, speed: float = 95.0, size: float = 3.0) -> void:
+	var burst := PixelBurst.new()
+	burst.setup(world_pos, color, count, speed, 0.34, size)
+	add_child(burst)
+
+
+func _on_lock_on_changed(locked: bool) -> void:
+	_boss.is_locked_on = locked
+	_boss.queue_redraw()
+	_spawn_floating_text("LOCK ON" if locked else "UNLOCK", Color(1.0, 0.92, 0.5), _player.global_position + Vector2(0, -30))
+
+
+func _on_player_dodge_started(world_pos: Vector2) -> void:
+	_spawn_pixel_burst(world_pos, Color(0.72, 0.86, 1.0), 6, 55.0, 2.0)
+
+
 func _on_boss_damage_taken(amount: int, is_riposte: bool, world_pos: Vector2) -> void:
 	var col: Color = Color(1.0, 0.85, 0.25) if is_riposte else Color(1.0, 0.96, 0.9)
 	var txt: String = "RIPOSTE -%d!" % amount if is_riposte else "-%d" % amount
 	_spawn_floating_text(txt, col, world_pos)
+	_spawn_pixel_burst(_boss.global_position, Color(1.0, 0.42, 0.35) if not is_riposte else Color(1.0, 0.88, 0.3), 12 if is_riposte else 7, 115.0 if is_riposte else 80.0)
 
 
 func _on_boss_projectile_requested(spawn_pos: Vector2, vel: Vector2, dmg: int, parryable: bool) -> void:
@@ -160,29 +198,48 @@ func _on_skill_cooldown_changed(remaining: float, _total: float, skill_name: Str
 		_skill_label.text = "Skill [E] %s: %.1fs" % [skill_name, remaining]
 
 
+func _update_gauntlet_label() -> void:
+	if GameState.gauntlet_active:
+		var total_t: float = GameState.gauntlet_elapsed_sec + _battle_time
+		_gauntlet_label.visible = true
+		_gauntlet_label.text = "BOSS RUSH %d/%d | %.1f วิ" % [
+			GameState.gauntlet_index + 1,
+			GameState.get_all_bosses().size(),
+			total_t,
+		]
+	else:
+		_gauntlet_label.visible = false
+
+
 func _process(delta: float) -> void:
-	# Keep player & boss inside arena bounds
+	if not _battle_ended:
+		_battle_time += delta
+		if GameState.gauntlet_active:
+			_update_gauntlet_label()
+
 	_player.position.x = clampf(_player.position.x, -ARENA_HALF_W, ARENA_HALF_W)
 	_player.position.y = clampf(_player.position.y, -ARENA_HALF_H, ARENA_HALF_H)
 	_boss.position.x = clampf(_boss.position.x, -ARENA_HALF_W, ARENA_HALF_W)
 	_boss.position.y = clampf(_boss.position.y, -ARENA_HALF_H, ARENA_HALF_H)
 
-	# Smooth camera weighted 25% toward the boss so both stay clearly framed
-	var focus: Vector2 = _player.global_position.lerp(_boss.global_position, 0.25)
+	var weight: float = 0.25 if _player.lock_on_enabled else 0.08
+	var focus: Vector2 = _player.global_position.lerp(_boss.global_position, weight)
 	_camera.global_position = _camera.global_position.lerp(focus, minf(delta * 8.0, 1.0))
 
-	if _shake_strength > 0.0:
+	if _shake_strength > 0.0 and SettingsManager.screen_shake_enabled:
 		_shake_strength = maxf(_shake_strength - delta * 24.0, 0.0)
 		_camera.offset = Vector2(
 			randf_range(-_shake_strength, _shake_strength),
 			randf_range(-_shake_strength, _shake_strength)
 		)
 	else:
+		_shake_strength = 0.0
 		_camera.offset = Vector2.ZERO
 
 
 func _trigger_hitstop(duration_sec: float, shake: float) -> void:
-	_shake_strength = maxf(_shake_strength, shake)
+	if SettingsManager.screen_shake_enabled:
+		_shake_strength = maxf(_shake_strength, shake)
 	Engine.time_scale = 0.08
 	await get_tree().create_timer(duration_sec, true, false, true).timeout
 	Engine.time_scale = 1.0
@@ -220,6 +277,7 @@ func _on_boss_posture_changed(cur: float, maximum: float) -> void:
 
 
 func _on_parry_succeeded(_attacker: Node2D) -> void:
+	_spawn_pixel_burst(_player.global_position, Color(1.0, 0.92, 0.42), 14, 130.0, 3.0)
 	_trigger_hitstop(0.08, 6.0)
 	_show_banner("PERFECT PARRY!")
 
@@ -230,13 +288,17 @@ func _on_riposte_landed(dmg: int) -> void:
 
 
 func _on_boss_staggered() -> void:
-	_shake_strength = 7.0
+	if SettingsManager.screen_shake_enabled:
+		_shake_strength = 7.0
+	_spawn_pixel_burst(_boss.global_position, Color(1.0, 0.85, 0.25), 14, 110.0, 3.0)
 	_show_banner("POSTURE BROKEN! กดตีเพื่อสวน RIPOSTE!")
 
 
 func _on_boss_phase_changed(new_phase: int) -> void:
-	_shake_strength = 10.0
+	if SettingsManager.screen_shake_enabled:
+		_shake_strength = 10.0
 	AudioManager.play_sfx(&"phase_roar")
+	_spawn_pixel_burst(_boss.global_position, Color(1.0, 0.22, 0.28), 22, 150.0, 4.0)
 	_show_banner("PHASE %d — บอสคลั่งแล้ว!" % new_phase)
 
 
@@ -245,17 +307,30 @@ func _on_boss_died() -> void:
 		return
 	_battle_ended = true
 	AudioManager.play_sfx(&"victory")
-	var summary: Dictionary = GameState.record_boss_victory(_boss_data, not _player.took_damage)
-	var msg: String = "BOSS SLAIN — %s\nได้รับ +%d EXP" % [_boss_data.display_name, int(summary["gained_exp"])]
+	_spawn_pixel_burst(_boss.global_position, Color(1.0, 0.88, 0.45), 24, 140.0, 4.0)
+	var summary: Dictionary = GameState.record_boss_victory(_boss_data, not _player.took_damage, _battle_time)
+	var msg: String = "BOSS SLAIN — %s\nได้รับ +%d EXP | +%d Shards" % [
+		_boss_data.display_name,
+		int(summary["gained_exp"]),
+		int(summary.get("gained_shards", 0)),
+	]
 	if bool(summary.get("heroic", false)):
 		msg += " (HEROIC 2x!)"
 	if bool(summary["no_hit"]):
 		msg += " (No-Hit +35%!)"
+	if bool(summary.get("gauntlet_completed", false)):
+		msg += "\n★ พิชิต BOSS RUSH ครบ 4 ตัว! เวลา %.1f วิ" % float(summary.get("gauntlet_time", 0.0))
 	var drop_id: StringName = summary.get("dropped_weapon_id", &"")
 	if drop_id != &"":
 		var w: WeaponData = GameState.get_weapon(drop_id)
-		msg += "\nดรอปอาวุธ: [%s] %s" % [w.rarity_label(), w.display_name]
+		msg += "\nดรอปอาวุธ: [%s] %s%s" % [
+			w.rarity_label(),
+			w.display_name,
+			" (ซ้ำ -> โบนัส Shards!)" if bool(summary.get("is_duplicate_drop", false)) else " (ใหม่!)",
+		]
 	_result_label.text = msg
+	_btn_next_boss.visible = GameState.has_next_gauntlet_boss()
+	_btn_retry.visible = not _btn_next_boss.visible
 	_result_panel.visible = true
 
 
@@ -265,4 +340,16 @@ func _on_player_died() -> void:
 	_battle_ended = true
 	var summary: Dictionary = GameState.record_boss_defeat(_boss_data, _boss.get_hp_damage_ratio())
 	_result_label.text = "YOU DIED\nได้รับ EXP ปลอบใจ +%d EXP จากความเสียหายที่ทำได้" % int(summary["gained_exp"])
+	_btn_next_boss.visible = false
+	_btn_retry.visible = true
 	_result_panel.visible = true
+
+
+func _on_next_gauntlet_boss() -> void:
+	if GameState.advance_gauntlet():
+		get_tree().reload_current_scene()
+
+
+func _return_to_hub() -> void:
+	GameState.gauntlet_active = false
+	get_tree().change_scene_to_file("res://scenes/main/hub_camp.tscn")

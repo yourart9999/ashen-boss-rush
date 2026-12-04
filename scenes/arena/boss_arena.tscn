@@ -1,9 +1,10 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/arena/boss_arena.gd" id="1_arena"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
 [ext_resource type="PackedScene" path="res://scenes/bosses/boss_base.tscn" id="3_boss"]
 [ext_resource type="PackedScene" path="res://scenes/ui/mobile_controls.tscn" id="4_mob"]
+[ext_resource type="PackedScene" path="res://scenes/ui/pause_menu.tscn" id="5_pause"]
 
 [node name="BossArena" type="Node2D"]
 script = ExtResource("1_arena")
@@ -32,8 +33,8 @@ layer = 5
 [node name="TopLeftBars" type="VBoxContainer" parent="HUD"]
 offset_left = 10.0
 offset_top = 8.0
-offset_right = 190.0
-offset_bottom = 66.0
+offset_right = 215.0
+offset_bottom = 96.0
 
 [node name="PlayerHPBar" type="ProgressBar" parent="HUD/TopLeftBars"]
 unique_name_in_owner = true
@@ -57,26 +58,44 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "Skill [E]: READY"
 
+[node name="GauntletLabel" type="Label" parent="HUD/TopLeftBars"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "BOSS RUSH 1/4"
+
+[node name="BtnPause" type="Button" parent="HUD"]
+unique_name_in_owner = true
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -46.0
+offset_top = 8.0
+offset_right = -10.0
+offset_bottom = 34.0
+grow_horizontal = 0
+text = "||"
+
 [node name="ControlsHint" type="Label" parent="HUD"]
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
-offset_left = -320.0
+offset_left = -380.0
 offset_top = 8.0
-offset_right = -10.0
+offset_right = -54.0
 offset_bottom = 30.0
 grow_horizontal = 0
 horizontal_alignment = 2
-text = "WASD:เดิน | Space:หลบ | F:แพร์รี่ | E:สกิล | LMB/RMB:ตี | M:มือถือ | L:ป้าย"
+text = "WASD:เดิน | Space:หลบ | F:แพร์รี่ | E:สกิล | Tab:ล็อกเป้า | Esc:หยุด"
 
 [node name="BossBarBox" type="VBoxContainer" parent="HUD"]
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
 offset_left = -190.0
-offset_top = 28.0
+offset_top = 34.0
 offset_right = 190.0
-offset_bottom = 76.0
+offset_bottom = 82.0
 grow_horizontal = 2
 
 [node name="BossNameLabel" type="Label" parent="HUD/BossBarBox"]
@@ -105,9 +124,9 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -200.0
+offset_left = -210.0
 offset_top = -90.0
-offset_right = 200.0
+offset_right = 210.0
 offset_bottom = -64.0
 grow_horizontal = 2
 grow_vertical = 2
@@ -122,10 +141,10 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -180.0
-offset_top = -65.0
-offset_right = 180.0
-offset_bottom = 65.0
+offset_left = -195.0
+offset_top = -74.0
+offset_right = 195.0
+offset_bottom = 74.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -144,6 +163,12 @@ text = "RESULT"
 layout_mode = 2
 alignment = 1
 
+[node name="BtnNextBoss" type="Button" parent="HUD/ResultPanel/ResultVBox/ButtonsRow"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+text = "ลุยบอสตัวถัดไป (Next Boss)"
+
 [node name="BtnRetry" type="Button" parent="HUD/ResultPanel/ResultVBox/ButtonsRow"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -155,4 +180,7 @@ layout_mode = 2
 text = "กลับกองไฟ (Hub)"
 
 [node name="MobileControls" parent="." instance=ExtResource("4_mob")]
+unique_name_in_owner = true
+
+[node name="PauseMenu" parent="." instance=ExtResource("5_pause")]
 unique_name_in_owner = true
