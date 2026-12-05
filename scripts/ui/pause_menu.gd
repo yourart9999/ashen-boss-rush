@@ -5,6 +5,7 @@ extends CanvasLayer
 signal retry_requested
 signal hub_requested
 
+@onready var _panel: PanelContainer = %Panel
 @onready var _btn_resume: Button = %BtnResume
 @onready var _btn_settings: Button = %BtnSettings
 @onready var _btn_retry: Button = %BtnRetry
@@ -14,6 +15,9 @@ signal hub_requested
 
 func _ready() -> void:
 	visible = false
+	UITheme.style_panel(_panel, UITheme.CRIMSON, UITheme.PANEL_ELEVATED)
+	UITheme.style_crimson_button(_btn_resume)
+	UITheme.style_ice_button(_btn_settings)
 	_btn_resume.pressed.connect(resume_game)
 	_btn_settings.pressed.connect(func() -> void: _settings_menu.open_menu())
 	_btn_retry.pressed.connect(_on_retry)

@@ -17,15 +17,16 @@ grow_vertical = 2
 color = Color(0.02, 0.02, 0.04, 0.68)
 
 [node name="Panel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
 anchors_preset = 8
 anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -135.0
-offset_top = -92.0
-offset_right = 135.0
-offset_bottom = 92.0
+offset_left = -145.0
+offset_top = -98.0
+offset_right = 145.0
+offset_bottom = 98.0
 grow_horizontal = 2
 grow_vertical = 2
 
@@ -43,8 +44,10 @@ alignment = 1
 
 [node name="Title" type="Label" parent="Panel/Margin/VBox"]
 layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.35, 0.42, 1)
+theme_override_font_sizes/font_size = 14
 horizontal_alignment = 1
-text = "หยุดเกมชั่วคราว (PAUSED)"
+text = "◆ หยุดเกมชั่วคราว (PAUSED) ◆"
 
 [node name="BtnResume" type="Button" parent="Panel/Margin/VBox"]
 unique_name_in_owner = true

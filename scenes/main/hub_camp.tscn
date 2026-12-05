@@ -1,7 +1,8 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=4 format=3]
 
 [ext_resource type="Script" path="res://scripts/main/hub_camp.gd" id="1_hub"]
 [ext_resource type="PackedScene" path="res://scenes/ui/settings_menu.tscn" id="2_settings"]
+[ext_resource type="Script" path="res://scripts/ui/gothic_backdrop.gd" id="3_bg"]
 
 [node name="HubCamp" type="Control"]
 layout_mode = 3
@@ -12,14 +13,15 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_hub")
 
-[node name="Background" type="ColorRect" parent="."]
+[node name="GothicBackdrop" type="Control" parent="."]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.08, 0.07, 0.11, 1)
+script = ExtResource("3_bg")
+show_center_eclipse = false
 
 [node name="Margin" type="MarginContainer" parent="."]
 layout_mode = 1
@@ -28,55 +30,66 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-theme_override_constants/margin_left = 12
+theme_override_constants/margin_left = 10
 theme_override_constants/margin_top = 8
-theme_override_constants/margin_right = 12
+theme_override_constants/margin_right = 10
 theme_override_constants/margin_bottom = 8
 
 [node name="MainVBox" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="TopBar" type="HBoxContainer" parent="Margin/MainVBox"]
+[node name="TopBarPanel" type="PanelContainer" parent="Margin/MainVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="TopBar" type="HBoxContainer" parent="Margin/MainVBox/TopBarPanel"]
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="HeaderLabel" type="Label" parent="Margin/MainVBox/TopBar"]
+[node name="HeaderLabel" type="Label" parent="Margin/MainVBox/TopBarPanel/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.96, 0.97, 0.99, 1)
+theme_override_font_sizes/font_size = 12
 text = "ASHEN BOSS RUSH"
 
-[node name="BtnNgPlus" type="Button" parent="Margin/MainVBox/TopBar"]
+[node name="BtnNgPlus" type="Button" parent="Margin/MainVBox/TopBarPanel/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "NG+0"
 
-[node name="BtnToggleHeroic" type="Button" parent="Margin/MainVBox/TopBar"]
+[node name="BtnToggleHeroic" type="Button" parent="Margin/MainVBox/TopBarPanel/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "Normal"
 
-[node name="BtnSettings" type="Button" parent="Margin/MainVBox/TopBar"]
+[node name="BtnSettings" type="Button" parent="Margin/MainVBox/TopBarPanel/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "ตั้งค่า"
 
-[node name="BtnTitle" type="Button" parent="Margin/MainVBox/TopBar"]
+[node name="BtnTitle" type="Button" parent="Margin/MainVBox/TopBarPanel/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "หน้าหลัก"
 
-[node name="SummaryLabel" type="Label" parent="Margin/MainVBox"]
+[node name="SummaryPanel" type="PanelContainer" parent="Margin/MainVBox"]
 unique_name_in_owner = true
 layout_mode = 2
+
+[node name="SummaryLabel" type="Label" parent="Margin/MainVBox/SummaryPanel"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.85, 0.98, 1)
 autowrap_mode = 3
 text = "พร้อมท้าทายบอส!"
 
 [node name="Columns" type="HBoxContainer" parent="Margin/MainVBox"]
 layout_mode = 2
 size_flags_vertical = 3
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="LeftCol" type="VBoxContainer" parent="Margin/MainVBox/Columns"]
 layout_mode = 2
@@ -84,6 +97,7 @@ size_flags_horizontal = 3
 theme_override_constants/separation = 6
 
 [node name="StatsPanel" type="PanelContainer" parent="Margin/MainVBox/Columns/LeftCol"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
@@ -93,14 +107,17 @@ layout_mode = 2
 [node name="StatsVBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel/StatsScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_constants/separation = 4
 
 [node name="StatsTitle" type="Label" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel/StatsScroll/StatsVBox"]
 layout_mode = 2
-text = "อัพสแตต (Bonfire)"
+theme_override_colors/font_color = Color(1, 0.36, 0.42, 1)
+text = "◆ อัพสแตต (BONFIRE)"
 
 [node name="StatsBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel/StatsScroll/StatsVBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_constants/separation = 3
 
 [node name="BtnRespec" type="Button" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel/StatsScroll/StatsVBox"]
 unique_name_in_owner = true
@@ -108,6 +125,7 @@ layout_mode = 2
 text = "รีเซ็ตสแตตคืน EXP (Respec)"
 
 [node name="TalismansPanel" type="PanelContainer" parent="Margin/MainVBox/Columns/LeftCol"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
@@ -117,14 +135,17 @@ layout_mode = 2
 [node name="TalismansVBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/LeftCol/TalismansPanel/TalismansScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_constants/separation = 4
 
 [node name="TalismansTitle" type="Label" parent="Margin/MainVBox/Columns/LeftCol/TalismansPanel/TalismansScroll/TalismansVBox"]
 layout_mode = 2
-text = "เครื่องราง Talismans (ใส่ได้สูงสุด 2 ช่อง)"
+theme_override_colors/font_color = Color(0.42, 0.78, 1, 1)
+text = "◆ เครื่องราง TALISMANS (สูงสุด 2 ช่อง)"
 
 [node name="TalismansBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/LeftCol/TalismansPanel/TalismansScroll/TalismansVBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_constants/separation = 3
 
 [node name="RightCol" type="VBoxContainer" parent="Margin/MainVBox/Columns"]
 layout_mode = 2
@@ -133,6 +154,7 @@ size_flags_stretch_ratio = 1.45
 theme_override_constants/separation = 6
 
 [node name="WeaponsPanel" type="PanelContainer" parent="Margin/MainVBox/Columns/RightCol"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
@@ -142,16 +164,20 @@ layout_mode = 2
 [node name="WeaponsVBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/WeaponsPanel/WeaponsScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_constants/separation = 4
 
 [node name="WeaponsTitle" type="Label" parent="Margin/MainVBox/Columns/RightCol/WeaponsPanel/WeaponsScroll/WeaponsVBox"]
 layout_mode = 2
-text = "อาวุธ & โรงตีเหล็ก (+0 ถึง +10)"
+theme_override_colors/font_color = Color(0.96, 0.97, 1, 1)
+text = "◆ อาวุธ & โรงตีเหล็ก (+0 ถึง +10)"
 
 [node name="WeaponsBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/WeaponsPanel/WeaponsScroll/WeaponsVBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_constants/separation = 3
 
 [node name="BossesPanel" type="PanelContainer" parent="Margin/MainVBox/Columns/RightCol"]
+unique_name_in_owner = true
 layout_mode = 2
 size_flags_vertical = 3
 
@@ -161,14 +187,17 @@ layout_mode = 2
 [node name="BossesVBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/BossesPanel/BossesScroll"]
 layout_mode = 2
 size_flags_horizontal = 3
+theme_override_constants/separation = 4
 
 [node name="BossesTitle" type="Label" parent="Margin/MainVBox/Columns/RightCol/BossesPanel/BossesScroll/BossesVBox"]
 layout_mode = 2
-text = "เลือกบอสท้าประลอง / Boss Rush"
+theme_override_colors/font_color = Color(1, 0.36, 0.42, 1)
+text = "◆ เลือกบอสท้าประลอง / BOSS RUSH"
 
 [node name="BossesBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/BossesPanel/BossesScroll/BossesVBox"]
 unique_name_in_owner = true
 layout_mode = 2
+theme_override_constants/separation = 3
 
 [node name="SettingsMenu" parent="." instance=ExtResource("2_settings")]
 unique_name_in_owner = true

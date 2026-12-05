@@ -3,6 +3,7 @@ extends Control
 
 var _confirm_reset: bool = false
 
+@onready var _status_panel: PanelContainer = %StatusPanel
 @onready var _status_label: Label = %StatusLabel
 @onready var _btn_continue: Button = %BtnContinue
 @onready var _btn_new_game: Button = %BtnNewGame
@@ -12,6 +13,9 @@ var _confirm_reset: bool = false
 
 
 func _ready() -> void:
+	UITheme.style_panel(_status_panel, UITheme.STEEL_BORDER, Color(0.05, 0.06, 0.10, 0.85))
+	UITheme.style_crimson_button(_btn_continue)
+	UITheme.style_ice_button(_btn_settings)
 	_btn_continue.pressed.connect(_on_continue)
 	_btn_new_game.pressed.connect(_on_new_game)
 	_btn_settings.pressed.connect(func() -> void: _settings_menu.open_menu())

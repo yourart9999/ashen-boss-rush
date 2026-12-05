@@ -11,6 +11,7 @@ config/features=PackedStringArray("4.4", "GL Compatibility")
 
 [autoload]
 
+UITheme="*res://scripts/autoload/ui_theme.gd"
 SettingsManager="*res://scripts/autoload/settings_manager.gd"
 GameState="*res://scripts/autoload/game_state.gd"
 AudioManager="*res://scripts/autoload/audio_manager.gd"

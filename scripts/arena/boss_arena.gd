@@ -28,6 +28,7 @@ var _pillars: Array[DestructiblePillar] = []
 @onready var _boss_name_label: Label = %BossNameLabel
 @onready var _boss_hp_bar: ProgressBar = %BossHPBar
 @onready var _boss_posture_bar: ProgressBar = %BossPostureBar
+@onready var _banner_panel: PanelContainer = %BannerPanel
 @onready var _banner_label: Label = %BannerLabel
 @onready var _result_panel: PanelContainer = %ResultPanel
 @onready var _result_label: Label = %ResultLabel
@@ -38,10 +39,12 @@ var _pillars: Array[DestructiblePillar] = []
 
 func _ready() -> void:
 	_boss_data = GameState.get_selected_boss()
+	_apply_hud_theme()
 	_build_arena_geometry()
 	_wire_entities()
 	_result_panel.visible = false
 	_btn_next_boss.visible = false
+	_banner_panel.visible = false
 	_banner_label.text = ""
 	_btn_pause.pressed.connect(func() -> void: _pause_menu.toggle_pause())
 	_pause_menu.retry_requested.connect(func() -> void: get_tree().reload_current_scene())
@@ -51,6 +54,21 @@ func _ready() -> void:
 	_btn_hub.pressed.connect(_return_to_hub)
 	SettingsManager.settings_changed.connect(_on_settings_changed)
 	_update_gauntlet_label()
+
+
+func _apply_hud_theme() -> void:
+	# Warm Crimson HP vs Cold Electric-Blue Stamina (iconic warm/cool contrast!)
+	UITheme.style_progress_bar(_player_hp_bar, UITheme.CRIMSON, UITheme.IVORY, UITheme.CRIMSON_BRIGHT)
+	UITheme.style_progress_bar(_player_stamina_bar, UITheme.ROYAL_BLUE, UITheme.ICE_BLUE, UITheme.ICE_BLUE)
+	# Solemn Bloodmoon Boss HP + Pure Ivory Posture bar
+	UITheme.style_progress_bar(_boss_hp_bar, Color(0.68, 0.08, 0.16, 1.0), UITheme.IVORY, UITheme.CRIMSON_BRIGHT)
+	UITheme.style_progress_bar(_boss_posture_bar, UITheme.IVORY, UITheme.STEEL_BORDER, Color.WHITE, Color(0.05, 0.08, 0.16, 0.95))
+	UITheme.style_panel(_banner_panel, UITheme.CRIMSON, Color(0.035, 0.04, 0.07, 0.86))
+	UITheme.style_panel(_result_panel, UITheme.CRIMSON, UITheme.PANEL_ELEVATED)
+	UITheme.style_crimson_button(_btn_next_boss)
+	UITheme.style_crimson_button(_btn_retry)
+	UITheme.style_ice_button(_btn_hub)
+	UITheme.style_ice_button(_btn_pause)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -288,10 +306,12 @@ func _trigger_hitstop(duration_sec: float, shake: float) -> void:
 
 
 func _show_banner(text: String) -> void:
-	_banner_label.text = text
-	await get_tree().create_timer(1.2).timeout
-	if is_instance_valid(_banner_label) and _banner_label.text == text:
+	_banner_label.text = "◆  %s  ◆" % text
+	_banner_panel.visible = true
+	await get_tree().create_timer(1.25).timeout
+	if is_instance_valid(_banner_label) and _banner_label.text == "◆  %s  ◆" % text:
 		_banner_label.text = ""
+		_banner_panel.visible = false
 
 
 func _on_player_hp_changed(cur: int, maximum: int) -> void:

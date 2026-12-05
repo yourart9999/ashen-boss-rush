@@ -3,6 +3,13 @@ extends Control
 
 var _confirm_respec: bool = false
 
+@onready var _top_bar_panel: PanelContainer = %TopBarPanel
+@onready var _summary_panel: PanelContainer = %SummaryPanel
+@onready var _stats_panel: PanelContainer = %StatsPanel
+@onready var _talismans_panel: PanelContainer = %TalismansPanel
+@onready var _weapons_panel: PanelContainer = %WeaponsPanel
+@onready var _bosses_panel: PanelContainer = %BossesPanel
+
 @onready var _header_label: Label = %HeaderLabel
 @onready var _summary_label: Label = %SummaryLabel
 @onready var _stats_box: VBoxContainer = %StatsBox
@@ -18,6 +25,14 @@ var _confirm_respec: bool = false
 
 
 func _ready() -> void:
+	UITheme.style_panel(_top_bar_panel, UITheme.CRIMSON, UITheme.PANEL_ELEVATED)
+	UITheme.style_panel(_summary_panel, UITheme.STEEL_BORDER, Color(0.05, 0.06, 0.11, 0.88))
+	UITheme.style_panel(_stats_panel, UITheme.CRIMSON)
+	UITheme.style_panel(_talismans_panel, UITheme.ICE_BLUE)
+	UITheme.style_panel(_weapons_panel, UITheme.IVORY)
+	UITheme.style_panel(_bosses_panel, UITheme.CRIMSON)
+	UITheme.style_ice_button(_btn_settings)
+
 	GameState.state_changed.connect(_refresh_ui)
 	SettingsManager.settings_changed.connect(_refresh_ui)
 	_btn_respec.pressed.connect(_on_respec_pressed)
@@ -30,7 +45,7 @@ func _ready() -> void:
 
 func _refresh_ui() -> void:
 	var cost: int = GameState.get_next_level_cost()
-	_header_label.text = "LV %d | EXP: %d (อัพ %d) | Shards: %d" % [
+	_header_label.text = "◆ LV %d   |   EXP: %d (อัพ %d)   |   SHARDS: %d" % [
 		GameState.level,
 		GameState.exp_points,
 		cost,
@@ -43,9 +58,13 @@ func _refresh_ui() -> void:
 	else:
 		_btn_ng_plus.text = "NG+%d / %d" % [GameState.ng_plus_level, GameState.max_unlocked_ng_plus]
 		_btn_ng_plus.disabled = false
-		_btn_ng_plus.modulate = Color(1.0, 0.75, 0.35) if GameState.ng_plus_level > 0 else Color.WHITE
+		_btn_ng_plus.modulate = UITheme.CRIMSON_BRIGHT if GameState.ng_plus_level > 0 else UITheme.IVORY
 	_btn_toggle_heroic.text = "HEROIC (2x)" if GameState.heroic_mode else "Normal"
-	_btn_toggle_heroic.modulate = Color(1.0, 0.45, 0.45) if GameState.heroic_mode else Color.WHITE
+	if GameState.heroic_mode:
+		UITheme.style_crimson_button(_btn_toggle_heroic)
+	else:
+		UITheme.style_ice_button(_btn_toggle_heroic)
+	_btn_toggle_heroic.modulate = Color.WHITE
 	_btn_respec.disabled = (GameState.level <= 1)
 	if not _confirm_respec:
 		_btn_respec.text = "รีเซ็ตสแตตคืน EXP (Respec)"
@@ -131,9 +150,10 @@ func _refresh_talismans() -> void:
 			btn.disabled = GameState.upgrade_shards < t.unlock_shards
 			btn.pressed.connect(_on_unlock_talisman.bind(t.id))
 		else:
-			var tag: String = "[ใส่อยู่] " if equipped else ""
+			var tag: String = "◆ [ใส่อยู่] " if equipped else ""
 			btn.text = "%s%s — %s" % [tag, t.display_name, t.description]
-			btn.modulate = Color(1.0, 0.88, 0.45) if equipped else Color.WHITE
+			if equipped:
+				UITheme.style_ice_button(btn)
 			btn.pressed.connect(_on_toggle_talisman.bind(t.id))
 		_talismans_box.add_child(btn)
 
@@ -188,7 +208,7 @@ func _refresh_bosses() -> void:
 
 	var train_btn := Button.new()
 	train_btn.text = "◆ โหมดฝึกซ้อมแพร์รี่ / หลบ / กันโล่ (อมตะ ไม่ตาย!)"
-	train_btn.modulate = Color(0.55, 0.92, 1.0)
+	UITheme.style_ice_button(train_btn)
 	train_btn.pressed.connect(_on_start_training)
 	_bosses_box.add_child(train_btn)
 
@@ -202,7 +222,7 @@ func _refresh_bosses() -> void:
 		bonus_exp,
 		best_txt,
 	]
-	gauntlet_btn.modulate = Color(1.0, 0.85, 0.38)
+	UITheme.style_crimson_button(gauntlet_btn)
 	gauntlet_btn.pressed.connect(_on_start_gauntlet)
 	_bosses_box.add_child(gauntlet_btn)
 

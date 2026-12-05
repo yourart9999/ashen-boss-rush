@@ -25,6 +25,14 @@ var _joy_knob: Vector2 = Vector2(78.0, 286.0)
 
 
 func _ready() -> void:
+	UITheme.style_touch_button(_btn_attack, UITheme.CRIMSON_BRIGHT)
+	UITheme.style_touch_button(_btn_heavy, UITheme.CRIMSON)
+	UITheme.style_touch_button(_btn_skill, Color(1.0, 0.45, 0.52))
+	UITheme.style_touch_button(_btn_dodge, UITheme.ICE_BLUE)
+	UITheme.style_touch_button(_btn_block, UITheme.ROYAL_BLUE)
+	UITheme.style_touch_button(_btn_parry, UITheme.IVORY)
+	UITheme.style_touch_button(_btn_heal, Color(0.76, 0.92, 1.0))
+
 	_btn_attack.button_down.connect(func() -> void: action_pressed.emit(&"attack_light"))
 	_btn_heavy.button_down.connect(func() -> void: action_pressed.emit(&"attack_heavy"))
 	_btn_dodge.button_down.connect(func() -> void: action_pressed.emit(&"dodge"))
@@ -83,6 +91,7 @@ func _input(event: InputEvent) -> void:
 func _draw_joystick() -> void:
 	var center: Vector2 = _joy_center if _joy_touch_index != -1 else (_joy_pad.size * 0.5)
 	var knob: Vector2 = _joy_knob if _joy_touch_index != -1 else center
-	_joy_pad.draw_circle(center, JOYSTICK_RADIUS, Color(0.12, 0.12, 0.18, 0.45))
-	_joy_pad.draw_arc(center, JOYSTICK_RADIUS, 0.0, TAU, 24, Color(0.85, 0.85, 0.95, 0.55), 2.0)
-	_joy_pad.draw_circle(knob, 14.0, Color(0.95, 0.86, 0.55, 0.78))
+	_joy_pad.draw_circle(center, JOYSTICK_RADIUS, Color(0.04, 0.05, 0.09, 0.58))
+	_joy_pad.draw_arc(center, JOYSTICK_RADIUS, 0.0, TAU, 28, Color(0.36, 0.76, 1.0, 0.75), 2.0)
+	_joy_pad.draw_circle(knob, 14.0, Color(0.78, 0.12, 0.20, 0.85))
+	_joy_pad.draw_arc(knob, 14.0, 0.0, TAU, 20, Color(0.96, 0.97, 1.0, 0.92), 1.5)

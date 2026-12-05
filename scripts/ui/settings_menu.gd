@@ -4,6 +4,7 @@ extends CanvasLayer
 
 signal closed
 
+@onready var _center_panel: PanelContainer = %CenterPanel
 @onready var _volume_slider: HSlider = %VolumeSlider
 @onready var _volume_value: Label = %VolumeValue
 @onready var _btn_shake: Button = %BtnShake
@@ -19,6 +20,8 @@ signal closed
 
 func _ready() -> void:
 	visible = false
+	UITheme.style_panel(_center_panel, UITheme.ICE_BLUE, UITheme.PANEL_ELEVATED)
+	UITheme.style_crimson_button(_btn_close)
 	_volume_slider.value_changed.connect(_on_volume_changed)
 	_btn_shake.pressed.connect(func() -> void: SettingsManager.set_screen_shake(not SettingsManager.screen_shake_enabled))
 	_btn_haptics.pressed.connect(func() -> void: SettingsManager.set_haptics(not SettingsManager.haptics_enabled))
