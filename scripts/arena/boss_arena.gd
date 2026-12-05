@@ -9,7 +9,7 @@ var _battle_ended: bool = false
 var _battle_time: float = 0.0
 var _training_parry_streak: int = 0
 var _boss_data: BossData
-var _pillar_labels: Array[Label] = []
+var _pillars: Array[DestructiblePillar] = []
 
 @onready var _floor_layer: Node2D = %FloorLayer
 @onready var _ysort: Node2D = %YSortEntities
@@ -62,15 +62,15 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _on_settings_changed() -> void:
-	var show_lbl: bool = GameState.is_placeholder_labels_enabled()
-	for lbl: Label in _pillar_labels:
-		if is_instance_valid(lbl):
-			lbl.visible = show_lbl
+	for p: DestructiblePillar in _pillars:
+		if is_instance_valid(p):
+			p.refresh_label_visibility()
 	_player.queue_redraw()
 	_boss.queue_redraw()
 
 
 func _build_arena_geometry() -> void:
+	_floor_layer.modulate = _boss_data.arena_tint
 	var floor_tex := load("res://assets/sprites/tiles_32/arena_floor.png") as Texture2D
 	if floor_tex != null:
 		for x: int in range(-256, 256, 32):
@@ -89,26 +89,11 @@ func _build_arena_geometry() -> void:
 		Vector2(128, 64),
 	]
 	for pos: Vector2 in pillar_positions:
-		var body := StaticBody2D.new()
-		body.position = pos
-		body.collision_layer = 1
-		var spr := Sprite2D.new()
-		spr.texture = pillar_tex
-		body.add_child(spr)
-		var col := CollisionShape2D.new()
-		var shape := RectangleShape2D.new()
-		shape.size = Vector2(20, 16)
-		col.shape = shape
-		col.position = Vector2(0, 4)
-		body.add_child(col)
-		var tag := Label.new()
-		tag.text = "[PILLAR 32x32]"
-		tag.position = Vector2(-34, -26)
-		tag.add_theme_font_size_override("font_size", 7)
-		tag.visible = GameState.is_placeholder_labels_enabled()
-		body.add_child(tag)
-		_pillar_labels.append(tag)
-		_ysort.add_child(body)
+		var pillar := DestructiblePillar.new()
+		pillar.setup(pos, pillar_tex)
+		pillar.shattered.connect(_on_pillar_shattered)
+		_pillars.append(pillar)
+		_ysort.add_child(pillar)
 
 
 func _wire_entities() -> void:
@@ -119,7 +104,8 @@ func _wire_entities() -> void:
 	_boss.is_locked_on = _player.lock_on_enabled
 
 	var mode_tag: String = " [HEROIC]" if GameState.heroic_mode else ""
-	_boss_name_label.text = "%s%s — %s" % [_boss_data.display_name, mode_tag, _boss_data.subtitle]
+	var ng_tag: String = " [NG+%d]" % GameState.ng_plus_level if (GameState.ng_plus_level > 0 and not GameState.training_mode) else ""
+	_boss_name_label.text = "%s%s%s — %s" % [_boss_data.display_name, mode_tag, ng_tag, _boss_data.subtitle]
 
 	_player.hp_changed.connect(_on_player_hp_changed)
 	_player.stamina_changed.connect(_on_player_stamina_changed)
@@ -140,6 +126,9 @@ func _wire_entities() -> void:
 	_boss.bleed_triggered.connect(_on_boss_bleed_triggered)
 	_boss.attack_resolved.connect(_on_boss_attack_resolved)
 	_boss.projectile_requested.connect(_on_boss_projectile_requested)
+	_boss.hazard_requested.connect(_on_boss_hazard_requested)
+	_boss.aoe_impacted.connect(_on_boss_aoe_impacted)
+	_boss.blink_performed.connect(_on_boss_blink_performed)
 	_boss.died.connect(_on_boss_died)
 
 	_mobile_controls.move_vector_changed.connect(func(v: Vector2) -> void: _player.mobile_move_vector = v)
@@ -153,6 +142,34 @@ func _wire_entities() -> void:
 	_on_skill_cooldown_changed(0.0, w.skill_cooldown, w.skill_name)
 	_on_boss_hp_changed(_boss.hp, _boss.max_hp)
 	_on_boss_posture_changed(_boss.posture, _boss.max_posture)
+
+
+func _on_pillar_shattered(world_pos: Vector2) -> void:
+	AudioManager.play_sfx(&"heavy")
+	_spawn_pixel_burst(world_pos, Color(0.62, 0.60, 0.70), 14, 110.0, 3.5)
+	_spawn_floating_text("PILLAR SHATTERED!", Color(0.85, 0.82, 0.92), world_pos + Vector2(0, -18))
+
+
+func _on_boss_hazard_requested(spawn_pos: Vector2, radius: float, tick_damage: int) -> void:
+	var hz := HazardZone.new()
+	hz.global_position = spawn_pos
+	hz.radius = radius
+	hz.tick_damage = tick_damage
+	hz.owner_boss = _boss
+	hz.target_player = _player
+	_floor_layer.add_child(hz)
+
+
+func _on_boss_aoe_impacted(world_pos: Vector2, radius: float) -> void:
+	for p: DestructiblePillar in _pillars:
+		if is_instance_valid(p) and not p.is_broken and p.global_position.distance_to(world_pos) <= radius:
+			p.shatter()
+
+
+func _on_boss_blink_performed(from_pos: Vector2, to_pos: Vector2) -> void:
+	AudioManager.play_sfx(&"dodge", 0.08)
+	_spawn_pixel_burst(from_pos, Color(1.0, 0.35, 0.45), 10, 90.0, 3.0)
+	_spawn_pixel_burst(to_pos, Color(1.0, 0.85, 0.42), 10, 90.0, 3.0)
 
 
 func _spawn_floating_text(text: String, color: Color, world_pos: Vector2) -> void:
@@ -345,6 +362,8 @@ func _on_boss_died() -> void:
 		msg += " (No-Hit +35%!)"
 	if bool(summary.get("gauntlet_completed", false)):
 		msg += "\n★ พิชิต BOSS RUSH ครบ 4 ตัว! เวลา %.1f วิ" % float(summary.get("gauntlet_time", 0.0))
+	if bool(summary.get("unlocked_new_ng", false)):
+		msg += "\n★★ ปลดล็อกระดับ NG+%d แล้ว! ★★" % int(summary.get("max_unlocked_ng_plus", 1))
 	var drop_id: StringName = summary.get("dropped_weapon_id", &"")
 	if drop_id != &"":
 		var w: WeaponData = GameState.get_weapon(drop_id)

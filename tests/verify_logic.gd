@@ -122,6 +122,18 @@ func _test_boss_exp_and_pity_exp() -> void:
 		CombatMath.calc_boss_exp_reward(mini, true, false) > CombatMath.calc_boss_exp_reward(mini, false, false),
 		"No-hit clear grants bonus EXP"
 	)
+	_check(
+		CombatMath.calc_boss_hp(mini, false, 3) > CombatMath.calc_boss_hp(mini, false, 0),
+		"NG+3 scales boss HP higher than NG+0"
+	)
+	_check(
+		CombatMath.calc_boss_exp_reward(mini, false, false, 1.0, 2) > CombatMath.calc_boss_exp_reward(mini, false, false, 1.0, 0),
+		"NG+2 scales boss EXP reward higher than NG+0"
+	)
+	_check(
+		CombatMath.calc_boss_shards(mini, false, false, 3) > CombatMath.calc_boss_shards(mini, false, false, 0),
+		"NG+3 scales boss upgrade shards higher than NG+0"
+	)
 	_check(CombatMath.calc_pity_exp(superboss, 0.05) == 0, "Less than 10% damage grants 0 pity EXP")
 	_check(CombatMath.calc_pity_exp(superboss, 0.50) > 0, "50% damage on defeat grants pity EXP")
 

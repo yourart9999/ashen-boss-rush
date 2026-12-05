@@ -15,6 +15,8 @@ extends Resource
 @export var move_speed: float = 68.0
 @export var attack_range: float = 48.0
 @export var has_phase_2: bool = false
+@export var signature_move: StringName = &"double_slash"
+@export var arena_tint: Color = Color(1.0, 1.0, 1.0, 1.0)
 @export var guaranteed_first_weapon: StringName = &""
 ## Array of Dictionaries: [{"weapon_id": &"id", "weight": 40.0}, ...]
 @export var drop_table: Array[Dictionary] = []

@@ -1,6 +1,6 @@
 class_name BossBase
 extends CharacterBody2D
-## 2D Top-Down Boss AI with 4 patterns (Slash, Lunge, Crimson AoE Slam, Projectile Volley), Heroic scaling, and Greybox Placeholders.
+## 2D Top-Down Boss AI with 4 signature moves (Double Slash, Chain Pounce, Fire Zone, Blink Cleave), NG+ scaling, Bleed, and Greybox Placeholders.
 
 signal hp_changed(current: int, maximum: int)
 signal posture_changed(current: float, maximum: float)
@@ -9,6 +9,9 @@ signal staggered_started
 signal damage_taken(amount: int, is_riposte: bool, world_pos: Vector2)
 signal bleed_triggered(damage: int, world_pos: Vector2)
 signal projectile_requested(spawn_pos: Vector2, vel: Vector2, dmg: int, parryable: bool)
+signal hazard_requested(spawn_pos: Vector2, radius: float, tick_damage: int)
+signal aoe_impacted(world_pos: Vector2, radius: float)
+signal blink_performed(from_pos: Vector2, to_pos: Vector2)
 signal attack_resolved(outcome: StringName, parryable: bool)
 signal died
 
@@ -26,6 +29,10 @@ enum AttackPattern {
 	LUNGE,
 	AOE_SLAM,
 	VOLLEY,
+	DOUBLE_SLASH,
+	MULTI_LUNGE,
+	FIRE_ZONE,
+	BLINK_SLASH,
 }
 
 var boss_data: BossData
@@ -48,6 +55,7 @@ var _attack_parryable: bool = true
 var _attack_hit_applied: bool = false
 var _hit_flash_timer: float = 0.0
 var _attack_counter: int = 0
+var _chain_remaining: int = 0
 var _base_damage: int = 22
 
 @onready var _sprite: Sprite2D = %Sprite2D
@@ -56,13 +64,15 @@ var _base_damage: int = 22
 func configure(data: BossData, player: Node2D) -> void:
 	boss_data = data
 	target_player = player
-	max_hp = CombatMath.calc_boss_hp(data, GameState.heroic_mode)
+	var ng: int = 0 if GameState.training_mode else GameState.ng_plus_level
+	max_hp = CombatMath.calc_boss_hp(data, GameState.heroic_mode, ng)
 	hp = max_hp
-	_base_damage = CombatMath.calc_boss_damage(data, GameState.heroic_mode)
-	max_posture = data.max_posture * (1.25 if GameState.heroic_mode else 1.0)
+	_base_damage = CombatMath.calc_boss_damage(data, GameState.heroic_mode, ng)
+	max_posture = data.max_posture * (1.25 if GameState.heroic_mode else 1.0) * (1.0 + float(ng) * 0.08)
 	posture = 0.0
 	bleed_gauge = 0.0
 	phase = 1
+	_chain_remaining = 0
 	if data.sprite_size <= 64:
 		hit_radius = 22.0
 	elif data.sprite_size <= 96:
@@ -142,6 +152,7 @@ func add_posture_damage(amount: float) -> void:
 	posture_changed.emit(posture, max_posture)
 	if posture >= max_posture:
 		state = State.STAGGERED
+		_chain_remaining = 0
 		_state_timer = 2.6
 		velocity = Vector2.ZERO
 		staggered_started.emit()
@@ -180,25 +191,25 @@ func _physics_process(delta: float) -> void:
 		State.ATTACK:
 			_state_timer -= delta
 			match _pattern:
-				AttackPattern.SLASH:
+				AttackPattern.SLASH, AttackPattern.DOUBLE_SLASH, AttackPattern.BLINK_SLASH:
 					velocity = _attack_dir * (boss_data.move_speed * 1.9)
-				AttackPattern.LUNGE:
-					velocity = _attack_dir * (boss_data.move_speed * 3.4)
-				AttackPattern.AOE_SLAM, AttackPattern.VOLLEY:
+				AttackPattern.LUNGE, AttackPattern.MULTI_LUNGE:
+					velocity = _attack_dir * (boss_data.move_speed * 3.5)
+				AttackPattern.AOE_SLAM, AttackPattern.VOLLEY, AttackPattern.FIRE_ZONE:
 					velocity = Vector2.ZERO
 
 			if not _attack_hit_applied and _state_timer <= 0.14:
 				_attack_hit_applied = true
-				if _pattern == AttackPattern.VOLLEY:
-					_fire_volley()
-				else:
-					_check_hit_player()
+				match _pattern:
+					AttackPattern.VOLLEY:
+						_fire_volley()
+					AttackPattern.FIRE_ZONE:
+						_spawn_fire_zones()
+					_:
+						_check_hit_player()
 			queue_redraw()
 			if _state_timer <= 0.0:
-				state = State.RECOVER
-				var base_rec: float = 0.52 if phase == 1 else 0.36
-				_state_timer = base_rec * (0.85 if GameState.heroic_mode else 1.0)
-				queue_redraw()
+				_finish_attack_step()
 		State.RECOVER:
 			_state_timer -= delta
 			velocity = velocity.move_toward(Vector2.ZERO, 450.0 * delta)
@@ -231,10 +242,18 @@ func _process_chase() -> void:
 			_sprite.flip_h = _attack_dir.x < 0.0
 
 	var speed_mult: float = (1.22 if phase == 2 else 1.0) * (1.12 if GameState.heroic_mode else 1.0)
-	# Tier 3-4 or Phase 2 bosses can fire a ranged volley if player kites far away
-	if (boss_data.tier >= 3 or phase == 2) and dist > boss_data.attack_range * 1.9 and (_attack_counter % 3 == 2):
-		_begin_telegraph(AttackPattern.VOLLEY)
-		return
+
+	# Mid-range signature triggers (Crimson Seraph blink, Ashen Dragon fire zone, or Volley)
+	if dist > boss_data.attack_range * 1.75 and (_attack_counter % 3 == 2):
+		if boss_data.signature_move == &"blink_slash":
+			_begin_telegraph(AttackPattern.BLINK_SLASH)
+			return
+		elif boss_data.signature_move == &"fire_zone":
+			_begin_telegraph(AttackPattern.FIRE_ZONE)
+			return
+		elif boss_data.tier >= 3 or phase == 2:
+			_begin_telegraph(AttackPattern.VOLLEY)
+			return
 
 	if dist > boss_data.attack_range:
 		velocity = _attack_dir * (boss_data.move_speed * speed_mult)
@@ -244,39 +263,94 @@ func _process_chase() -> void:
 
 func _choose_melee_pattern() -> void:
 	var mod: int = _attack_counter % 4
-	if mod == 2:
+	if mod == 1:
+		# Signature move unique to each boss!
+		match boss_data.signature_move:
+			&"double_slash":
+				_chain_remaining = 1
+				_begin_telegraph(AttackPattern.DOUBLE_SLASH)
+			&"multi_lunge":
+				_chain_remaining = 2 if GameState.heroic_mode else 1
+				_begin_telegraph(AttackPattern.MULTI_LUNGE)
+			&"fire_zone":
+				_chain_remaining = 0
+				_begin_telegraph(AttackPattern.FIRE_ZONE)
+			&"blink_slash":
+				_chain_remaining = 1 if phase == 2 else 0
+				_begin_telegraph(AttackPattern.BLINK_SLASH)
+			_:
+				_begin_telegraph(AttackPattern.SLASH)
+	elif mod == 2:
+		_chain_remaining = 0
 		_begin_telegraph(AttackPattern.AOE_SLAM)
-	elif mod == 1 and boss_data.tier >= 2:
-		_begin_telegraph(AttackPattern.LUNGE)
 	elif mod == 3 and (boss_data.tier >= 3 or phase == 2):
+		_chain_remaining = 0
 		_begin_telegraph(AttackPattern.VOLLEY)
 	else:
+		_chain_remaining = 0
 		_begin_telegraph(AttackPattern.SLASH)
 
 
-func _begin_telegraph(pat: AttackPattern) -> void:
-	_attack_counter += 1
+func _begin_telegraph(pat: AttackPattern, is_chain_followup: bool = false) -> void:
+	if not is_chain_followup:
+		_attack_counter += 1
 	_pattern = pat
-	_attack_parryable = (pat != AttackPattern.AOE_SLAM)
+	_attack_parryable = (pat != AttackPattern.AOE_SLAM and pat != AttackPattern.FIRE_ZONE)
+
+	if is_instance_valid(target_player):
+		var to_p: Vector2 = target_player.global_position - global_position
+		if to_p.length_squared() > 1.0:
+			_attack_dir = to_p.normalized()
+
+	# Crimson Seraph blinks behind/beside the player on BLINK_SLASH telegraph!
+	if pat == AttackPattern.BLINK_SLASH and is_instance_valid(target_player):
+		var old_pos: Vector2 = global_position
+		var offset_dir: Vector2 = -_attack_dir
+		if offset_dir.length_squared() < 0.1:
+			offset_dir = Vector2.RIGHT
+		var target_pos: Vector2 = target_player.global_position + offset_dir * 42.0
+		target_pos.x = clampf(target_pos.x, -220.0, 220.0)
+		target_pos.y = clampf(target_pos.y, -120.0, 120.0)
+		global_position = target_pos
+		_attack_dir = (target_player.global_position - global_position).normalized()
+		blink_performed.emit(old_pos, global_position)
 
 	state = State.TELEGRAPH
 	var base_windup: float = 0.52
 	match pat:
 		AttackPattern.AOE_SLAM:
 			base_windup = 0.68
-		AttackPattern.LUNGE:
-			base_windup = 0.58
-		AttackPattern.VOLLEY:
+		AttackPattern.LUNGE, AttackPattern.MULTI_LUNGE:
+			base_windup = 0.42 if is_chain_followup else 0.56
+		AttackPattern.DOUBLE_SLASH:
+			base_windup = 0.36 if is_chain_followup else 0.50
+		AttackPattern.BLINK_SLASH:
+			base_windup = 0.46
+		AttackPattern.VOLLEY, AttackPattern.FIRE_ZONE:
 			base_windup = 0.62
-	_state_timer = base_windup * (0.82 if phase == 2 else 1.0) * (0.9 if GameState.heroic_mode else 1.0)
+	_state_timer = base_windup * (0.84 if phase == 2 else 1.0) * (0.9 if GameState.heroic_mode else 1.0)
 	velocity = Vector2.ZERO
 	queue_redraw()
 
 
 func _begin_attack() -> void:
 	state = State.ATTACK
-	_state_timer = 0.28 if _pattern == AttackPattern.LUNGE else 0.24
+	_state_timer = 0.28 if (_pattern == AttackPattern.LUNGE or _pattern == AttackPattern.MULTI_LUNGE) else 0.24
 	_attack_hit_applied = false
+	queue_redraw()
+
+
+func _finish_attack_step() -> void:
+	if _chain_remaining > 0 and state == State.ATTACK:
+		_chain_remaining -= 1
+		if _pattern == AttackPattern.BLINK_SLASH and phase == 2:
+			_begin_telegraph(AttackPattern.AOE_SLAM, true)
+		else:
+			_begin_telegraph(_pattern, true)
+		return
+	state = State.RECOVER
+	var base_rec: float = 0.52 if phase == 1 else 0.36
+	_state_timer = base_rec * (0.85 if GameState.heroic_mode else 1.0)
 	queue_redraw()
 
 
@@ -291,11 +365,27 @@ func _fire_volley() -> void:
 		projectile_requested.emit(global_position + dir * 20.0, dir * 165.0, dmg, true)
 
 
+func _spawn_fire_zones() -> void:
+	if not is_instance_valid(target_player):
+		return
+	var tick_dmg: int = maxi(int(roundf(float(_base_damage) * 0.35)), 8)
+	var center: Vector2 = target_player.global_position
+	hazard_requested.emit(center, 40.0, tick_dmg)
+	aoe_impacted.emit(center, 52.0)
+	if phase == 2:
+		var side := Vector2(-_attack_dir.y, _attack_dir.x) * 56.0
+		hazard_requested.emit(center + side, 34.0, tick_dmg)
+		hazard_requested.emit(center - side, 34.0, tick_dmg)
+
+
 func _check_hit_player() -> void:
+	var reach: float = boss_data.attack_range * (1.28 if _pattern == AttackPattern.AOE_SLAM else 1.12)
+	if _pattern == AttackPattern.AOE_SLAM:
+		aoe_impacted.emit(global_position, reach + 18.0)
+
 	if not is_instance_valid(target_player):
 		return
 	var dist: float = global_position.distance_to(target_player.global_position)
-	var reach: float = boss_data.attack_range * (1.28 if _pattern == AttackPattern.AOE_SLAM else 1.12)
 	if dist > reach:
 		return
 
@@ -304,10 +394,13 @@ func _check_hit_player() -> void:
 		dmg = int(roundf(float(dmg) * 1.25))
 	if _pattern == AttackPattern.AOE_SLAM:
 		dmg = int(roundf(float(dmg) * 1.2))
+	elif _pattern == AttackPattern.BLINK_SLASH:
+		dmg = int(roundf(float(dmg) * 1.15))
 
 	var outcome: StringName = target_player.call("receive_boss_attack", dmg, _attack_parryable, self)
 	attack_resolved.emit(outcome, _attack_parryable)
 	if outcome == &"parried":
+		_chain_remaining = 0
 		var bonuses: Dictionary = GameState.get_talisman_bonuses()
 		var p_mult: float = float(bonuses.get("parry_posture_mult", 1.0))
 		add_posture_damage(max_posture * 0.45 * p_mult)
@@ -323,7 +416,15 @@ func _boss_state_tag() -> String:
 		State.TELEGRAPH:
 			match _pattern:
 				AttackPattern.AOE_SLAM:
-					return "AOE WINDUP: DODGE!"
+					return "AOE SLAM: DODGE!"
+				AttackPattern.FIRE_ZONE:
+					return "FIRE ZONE: MOVE!"
+				AttackPattern.DOUBLE_SLASH:
+					return "DOUBLE SLASH: PARRY!"
+				AttackPattern.MULTI_LUNGE:
+					return "CHAIN POUNCE: PARRY/DODGE!"
+				AttackPattern.BLINK_SLASH:
+					return "BLINK CLEAVE: PARRY!"
 				AttackPattern.LUNGE:
 					return "LUNGE: PARRY/DODGE!"
 				AttackPattern.VOLLEY:
@@ -382,10 +483,10 @@ func _draw() -> void:
 		if _pattern == AttackPattern.AOE_SLAM:
 			draw_circle(Vector2.ZERO, reach, Color(warn_color.r, warn_color.g, warn_color.b, 0.22))
 			draw_arc(Vector2.ZERO, reach, 0.0, TAU, 32, warn_color, 2.5)
-		elif _pattern == AttackPattern.LUNGE:
+		elif _pattern == AttackPattern.LUNGE or _pattern == AttackPattern.MULTI_LUNGE:
 			draw_line(Vector2.ZERO, _attack_dir * (reach * 1.4), warn_color, 4.0)
-		elif _pattern == AttackPattern.VOLLEY:
-			draw_arc(Vector2.ZERO, hit_radius + 10.0, _attack_dir.angle() - 0.6, _attack_dir.angle() + 0.6, 12, warn_color, 3.0)
+		elif _pattern == AttackPattern.VOLLEY or _pattern == AttackPattern.FIRE_ZONE:
+			draw_arc(Vector2.ZERO, hit_radius + 10.0, _attack_dir.angle() - 0.8, _attack_dir.angle() + 0.8, 12, warn_color, 3.0)
 		else:
 			var ang: float = _attack_dir.angle()
 			draw_arc(Vector2.ZERO, reach, ang - 0.75, ang + 0.75, 16, warn_color, 4.0)
@@ -393,7 +494,7 @@ func _draw() -> void:
 		var hit_color: Color = Color(1.0, 0.95, 0.85, 0.7) if _attack_parryable else Color(1.0, 0.25, 0.2, 0.65)
 		if _pattern == AttackPattern.AOE_SLAM:
 			draw_circle(Vector2.ZERO, reach, Color(hit_color.r, hit_color.g, hit_color.b, 0.35))
-		elif _pattern != AttackPattern.VOLLEY:
+		elif _pattern != AttackPattern.VOLLEY and _pattern != AttackPattern.FIRE_ZONE:
 			var ang: float = _attack_dir.angle()
 			draw_arc(Vector2.ZERO, reach, ang - 0.85, ang + 0.85, 16, hit_color, 6.0)
 	elif state == State.STAGGERED:

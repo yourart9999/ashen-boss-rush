@@ -10,6 +10,7 @@ var _confirm_respec: bool = false
 @onready var _weapons_box: VBoxContainer = %WeaponsBox
 @onready var _bosses_box: VBoxContainer = %BossesBox
 @onready var _btn_respec: Button = %BtnRespec
+@onready var _btn_ng_plus: Button = %BtnNgPlus
 @onready var _btn_toggle_heroic: Button = %BtnToggleHeroic
 @onready var _btn_settings: Button = %BtnSettings
 @onready var _btn_title: Button = %BtnTitle
@@ -20,6 +21,7 @@ func _ready() -> void:
 	GameState.state_changed.connect(_refresh_ui)
 	SettingsManager.settings_changed.connect(_refresh_ui)
 	_btn_respec.pressed.connect(_on_respec_pressed)
+	_btn_ng_plus.pressed.connect(func() -> void: GameState.cycle_ng_plus())
 	_btn_toggle_heroic.pressed.connect(_on_toggle_heroic_pressed)
 	_btn_settings.pressed.connect(func() -> void: _settings_menu.open_menu())
 	_btn_title.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/main/title_screen.tscn"))
@@ -34,6 +36,14 @@ func _refresh_ui() -> void:
 		cost,
 		GameState.upgrade_shards,
 	]
+	if GameState.max_unlocked_ng_plus <= 0:
+		_btn_ng_plus.text = "NG+0 (ล็อก)"
+		_btn_ng_plus.disabled = true
+		_btn_ng_plus.modulate = Color(0.7, 0.7, 0.75)
+	else:
+		_btn_ng_plus.text = "NG+%d / %d" % [GameState.ng_plus_level, GameState.max_unlocked_ng_plus]
+		_btn_ng_plus.disabled = false
+		_btn_ng_plus.modulate = Color(1.0, 0.75, 0.35) if GameState.ng_plus_level > 0 else Color.WHITE
 	_btn_toggle_heroic.text = "HEROIC (2x)" if GameState.heroic_mode else "Normal"
 	_btn_toggle_heroic.modulate = Color(1.0, 0.45, 0.45) if GameState.heroic_mode else Color.WHITE
 	_btn_respec.disabled = (GameState.level <= 1)
@@ -183,10 +193,12 @@ func _refresh_bosses() -> void:
 	_bosses_box.add_child(train_btn)
 
 	var gauntlet_btn := Button.new()
-	var bonus_exp: int = CombatMath.calc_gauntlet_bonus_exp(GameState.heroic_mode)
+	var bonus_exp: int = CombatMath.calc_gauntlet_bonus_exp(GameState.heroic_mode, GameState.ng_plus_level)
 	var best_txt: String = " | สถิติ %.1f วิ" % GameState.gauntlet_best_time_sec if GameState.gauntlet_best_time_sec > 0.0 else ""
-	gauntlet_btn.text = "★ BOSS RUSH GAUNTLET (4 บอสต่อเนื่อง%s) โบนัส +%d EXP%s" % [
+	var ng_tag: String = " NG+%d" % GameState.ng_plus_level if GameState.ng_plus_level > 0 else ""
+	gauntlet_btn.text = "★ BOSS RUSH GAUNTLET (4 บอสต่อเนื่อง%s%s) โบนัส +%d EXP%s" % [
 		" HEROIC" if GameState.heroic_mode else "",
+		ng_tag,
 		bonus_exp,
 		best_txt,
 	]
@@ -201,13 +213,15 @@ func _refresh_bosses() -> void:
 			boss,
 			false,
 			GameState.heroic_mode,
-			float(bonuses["exp_bonus_mult"])
+			float(bonuses["exp_bonus_mult"]),
+			GameState.ng_plus_level
 		)
 		var mode_tag: String = " [HEROIC]" if GameState.heroic_mode else ""
 		var btn := Button.new()
-		btn.text = "ท้าสู้: %s%s — %s | EXP: %d (ชนะ %d)" % [
+		btn.text = "ท้าสู้: %s%s%s — %s | EXP: %d (ชนะ %d)" % [
 			boss.display_name,
 			mode_tag,
+			ng_tag,
 			boss.subtitle,
 			exp_preview,
 			clears,

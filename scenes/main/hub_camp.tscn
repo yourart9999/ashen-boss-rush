@@ -47,6 +47,11 @@ layout_mode = 2
 size_flags_horizontal = 3
 text = "ASHEN BOSS RUSH"
 
+[node name="BtnNgPlus" type="Button" parent="Margin/MainVBox/TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "NG+0"
+
 [node name="BtnToggleHeroic" type="Button" parent="Margin/MainVBox/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2

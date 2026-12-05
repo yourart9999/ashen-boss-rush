@@ -7,6 +7,7 @@ const HP_PER_VIT: int = 18
 const BASE_STAMINA: float = 80.0
 const STAMINA_PER_END: float = 10.0
 const MAX_WEAPON_UPGRADE: int = 10
+const MAX_NG_PLUS: int = 7
 
 
 static func calc_max_hp(vit: int) -> int:
@@ -81,21 +82,28 @@ static func calc_guard_result(
 	return {"hp_damage": hp_dmg, "stamina_cost": stam_cost}
 
 
-static func calc_boss_hp(boss: BossData, heroic_mode: bool = false) -> int:
-	return int(roundf(float(boss.max_hp) * (1.60 if heroic_mode else 1.0)))
+static func calc_boss_hp(boss: BossData, heroic_mode: bool = false, ng_plus: int = 0) -> int:
+	var ng: int = clampi(ng_plus, 0, MAX_NG_PLUS)
+	var ng_mult: float = 1.0 + float(ng) * 0.28
+	return int(roundf(float(boss.max_hp) * (1.60 if heroic_mode else 1.0) * ng_mult))
 
 
-static func calc_boss_damage(boss: BossData, heroic_mode: bool = false) -> int:
-	return int(roundf(float(boss.attack_damage) * (1.35 if heroic_mode else 1.0)))
+static func calc_boss_damage(boss: BossData, heroic_mode: bool = false, ng_plus: int = 0) -> int:
+	var ng: int = clampi(ng_plus, 0, MAX_NG_PLUS)
+	var ng_mult: float = 1.0 + float(ng) * 0.18
+	return int(roundf(float(boss.attack_damage) * (1.35 if heroic_mode else 1.0) * ng_mult))
 
 
 static func calc_boss_exp_reward(
 	boss: BossData,
 	no_hit_clear: bool = false,
 	heroic_mode: bool = false,
-	exp_mult: float = 1.0
+	exp_mult: float = 1.0,
+	ng_plus: int = 0
 ) -> int:
-	var reward: float = float(boss.base_exp) * maxf(exp_mult, 1.0)
+	var ng: int = clampi(ng_plus, 0, MAX_NG_PLUS)
+	var ng_mult: float = 1.0 + float(ng) * 0.45
+	var reward: float = float(boss.base_exp) * maxf(exp_mult, 1.0) * ng_mult
 	if heroic_mode:
 		reward *= 2.0
 	if no_hit_clear:
@@ -106,9 +114,11 @@ static func calc_boss_exp_reward(
 static func calc_boss_shards(
 	boss: BossData,
 	heroic_mode: bool = false,
-	duplicate_drop: bool = false
+	duplicate_drop: bool = false,
+	ng_plus: int = 0
 ) -> int:
-	var base: int = int(pow(2.0, float(maxi(boss.tier - 1, 0))))
+	var ng: int = clampi(ng_plus, 0, MAX_NG_PLUS)
+	var base: int = int(pow(2.0, float(maxi(boss.tier - 1, 0)))) + ng
 	if heroic_mode:
 		base *= 2
 	if duplicate_drop:
@@ -116,16 +126,19 @@ static func calc_boss_shards(
 	return maxi(base, 1)
 
 
-static func calc_gauntlet_bonus_exp(heroic_mode: bool = false) -> int:
-	return 70000 if heroic_mode else 30000
+static func calc_gauntlet_bonus_exp(heroic_mode: bool = false, ng_plus: int = 0) -> int:
+	var ng: int = clampi(ng_plus, 0, MAX_NG_PLUS)
+	var base: float = 70000.0 if heroic_mode else 30000.0
+	return int(roundf(base * (1.0 + float(ng) * 0.45)))
 
 
 ## Pity EXP on defeat (like Khazan): rewards learning the boss based on % HP dealt.
-static func calc_pity_exp(boss: BossData, hp_damage_ratio: float, heroic_mode: bool = false) -> int:
+static func calc_pity_exp(boss: BossData, hp_damage_ratio: float, heroic_mode: bool = false, ng_plus: int = 0) -> int:
 	var clamped: float = clampf(hp_damage_ratio, 0.0, 0.95)
 	if clamped < 0.10:
 		return 0
-	var mult: float = 2.0 if heroic_mode else 1.0
+	var ng: int = clampi(ng_plus, 0, MAX_NG_PLUS)
+	var mult: float = (2.0 if heroic_mode else 1.0) * (1.0 + float(ng) * 0.45)
 	return maxi(int(roundf(float(boss.base_exp) * mult * clamped * 0.22)), 1)
 
 

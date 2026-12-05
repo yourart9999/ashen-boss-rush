@@ -28,6 +28,8 @@ var defeated_bosses: Dictionary[StringName, int] = {}
 var selected_boss_id: StringName = &"iron_warden"
 var heroic_mode: bool = false
 var training_mode: bool = false
+var ng_plus_level: int = 0
+var max_unlocked_ng_plus: int = 0
 
 # Boss Rush (Gauntlet) run state (ephemeral)
 var gauntlet_active: bool = false
@@ -257,6 +259,14 @@ func equip_weapon(weapon_id: StringName) -> bool:
 	return true
 
 
+func cycle_ng_plus() -> void:
+	if max_unlocked_ng_plus <= 0:
+		ng_plus_level = 0
+		return
+	ng_plus_level = (ng_plus_level + 1) % (max_unlocked_ng_plus + 1)
+	state_changed.emit()
+
+
 func record_boss_victory(boss: BossData, no_hit_clear: bool, battle_time_sec: float = 0.0) -> Dictionary:
 	if training_mode:
 		last_battle_summary = {
@@ -280,9 +290,10 @@ func record_boss_victory(boss: BossData, no_hit_clear: bool, battle_time_sec: fl
 		boss,
 		no_hit_clear,
 		heroic_mode,
-		float(bonuses["exp_bonus_mult"])
+		float(bonuses["exp_bonus_mult"]),
+		ng_plus_level
 	)
-	var effective_lck: int = int(stats[&"lck"]) + int(bonuses["luck_bonus"]) + (5 if heroic_mode else 0)
+	var effective_lck: int = int(stats[&"lck"]) + int(bonuses["luck_bonus"]) + (5 if heroic_mode else 0) + ng_plus_level
 	var dropped_id: StringName = CombatMath.roll_boss_loot(
 		boss,
 		effective_lck,
@@ -299,20 +310,28 @@ func record_boss_victory(boss: BossData, no_hit_clear: bool, battle_time_sec: fl
 		else:
 			is_duplicate_drop = true
 
-	var gained_shards: int = CombatMath.calc_boss_shards(boss, heroic_mode, is_duplicate_drop)
+	var gained_shards: int = CombatMath.calc_boss_shards(boss, heroic_mode, is_duplicate_drop, ng_plus_level)
 	var gauntlet_completed: bool = false
 	var gauntlet_bonus_exp: int = 0
+	var unlocked_new_ng: bool = false
+
+	if boss.id == &"crimson_seraph" and ng_plus_level == max_unlocked_ng_plus and max_unlocked_ng_plus < CombatMath.MAX_NG_PLUS:
+		max_unlocked_ng_plus += 1
+		unlocked_new_ng = true
 
 	if gauntlet_active:
 		gauntlet_elapsed_sec += battle_time_sec
 		if not has_next_gauntlet_boss():
 			gauntlet_completed = true
 			gauntlet_clears += 1
-			gauntlet_bonus_exp = CombatMath.calc_gauntlet_bonus_exp(heroic_mode)
+			gauntlet_bonus_exp = CombatMath.calc_gauntlet_bonus_exp(heroic_mode, ng_plus_level)
 			gained_exp += gauntlet_bonus_exp
 			gained_shards += 10 if heroic_mode else 5
 			if gauntlet_best_time_sec <= 0.0 or gauntlet_elapsed_sec < gauntlet_best_time_sec:
 				gauntlet_best_time_sec = gauntlet_elapsed_sec
+			if ng_plus_level == max_unlocked_ng_plus and max_unlocked_ng_plus < CombatMath.MAX_NG_PLUS:
+				max_unlocked_ng_plus += 1
+				unlocked_new_ng = true
 			gauntlet_active = false
 
 	exp_points += gained_exp
@@ -322,6 +341,9 @@ func record_boss_victory(boss: BossData, no_hit_clear: bool, battle_time_sec: fl
 		"victory": true,
 		"boss_name": boss.display_name,
 		"heroic": heroic_mode,
+		"ng_plus": ng_plus_level,
+		"unlocked_new_ng": unlocked_new_ng,
+		"max_unlocked_ng_plus": max_unlocked_ng_plus,
 		"gained_exp": gained_exp,
 		"gained_shards": gained_shards,
 		"no_hit": no_hit_clear,
@@ -338,13 +360,14 @@ func record_boss_victory(boss: BossData, no_hit_clear: bool, battle_time_sec: fl
 
 
 func record_boss_defeat(boss: BossData, hp_damage_ratio: float) -> Dictionary:
-	var pity_exp: int = CombatMath.calc_pity_exp(boss, hp_damage_ratio, heroic_mode)
+	var pity_exp: int = CombatMath.calc_pity_exp(boss, hp_damage_ratio, heroic_mode, ng_plus_level)
 	exp_points += pity_exp
 	gauntlet_active = false
 	last_battle_summary = {
 		"victory": false,
 		"boss_name": boss.display_name,
 		"heroic": heroic_mode,
+		"ng_plus": ng_plus_level,
 		"gained_exp": pity_exp,
 		"gained_shards": 0,
 		"no_hit": false,
@@ -372,6 +395,8 @@ func reset_save_data() -> void:
 	selected_boss_id = &"iron_warden"
 	heroic_mode = false
 	training_mode = false
+	ng_plus_level = 0
+	max_unlocked_ng_plus = 0
 	gauntlet_active = false
 	gauntlet_index = 0
 	gauntlet_elapsed_sec = 0.0
@@ -402,6 +427,8 @@ func save_game() -> void:
 		"defeated_bosses": {},
 		"gauntlet_clears": gauntlet_clears,
 		"gauntlet_best_time_sec": gauntlet_best_time_sec,
+		"ng_plus_level": ng_plus_level,
+		"max_unlocked_ng_plus": max_unlocked_ng_plus,
 	}
 	for wk: StringName in weapon_upgrades.keys():
 		payload["weapon_upgrades"][String(wk)] = weapon_upgrades[wk]
@@ -428,6 +455,8 @@ func load_game() -> void:
 	upgrade_shards = maxi(int(data.get("upgrade_shards", 0)), 0)
 	gauntlet_clears = maxi(int(data.get("gauntlet_clears", 0)), 0)
 	gauntlet_best_time_sec = maxf(float(data.get("gauntlet_best_time_sec", 0.0)), 0.0)
+	max_unlocked_ng_plus = clampi(int(data.get("max_unlocked_ng_plus", 0)), 0, CombatMath.MAX_NG_PLUS)
+	ng_plus_level = clampi(int(data.get("ng_plus_level", 0)), 0, max_unlocked_ng_plus)
 
 	var saved_stats: Dictionary = data.get("stats", {})
 	for key: StringName in stats.keys():
@@ -490,7 +519,7 @@ func _build_catalogs() -> void:
 	var warden := BossData.new()
 	warden.id = &"iron_warden"
 	warden.display_name = "Iron Warden"
-	warden.subtitle = "Tier 1 Mini-Boss (64×64)"
+	warden.subtitle = "Tier 1 Mini-Boss (64×64 | Double Slash)"
 	warden.tier = 1
 	warden.sprite_size = 64
 	warden.sprite_path = "res://assets/sprites/bosses_64/iron_warden.png"
@@ -501,6 +530,8 @@ func _build_catalogs() -> void:
 	warden.move_speed = 66.0
 	warden.attack_range = 46.0
 	warden.has_phase_2 = false
+	warden.signature_move = &"double_slash"
+	warden.arena_tint = Color(0.92, 0.95, 1.05, 1.0)
 	warden.guaranteed_first_weapon = &"wardens_halberd"
 	warden.drop_table = [
 		{"weapon_id": &"wardens_halberd", "weight": 65.0},
@@ -512,7 +543,7 @@ func _build_catalogs() -> void:
 	var hound := BossData.new()
 	hound.id = &"abyssal_hound"
 	hound.display_name = "Abyssal Hound"
-	hound.subtitle = "Tier 2 Main Boss (96×96 — Placeholder)"
+	hound.subtitle = "Tier 2 Main Boss (96×96 | Chain Pounce)"
 	hound.tier = 2
 	hound.sprite_size = 96
 	hound.sprite_path = ""
@@ -523,6 +554,8 @@ func _build_catalogs() -> void:
 	hound.move_speed = 82.0
 	hound.attack_range = 56.0
 	hound.has_phase_2 = false
+	hound.signature_move = &"multi_lunge"
+	hound.arena_tint = Color(0.76, 0.80, 1.08, 1.0)
 	hound.guaranteed_first_weapon = &"moonlit_katana"
 	hound.drop_table = [
 		{"weapon_id": &"moonlit_katana", "weight": 65.0},
@@ -534,7 +567,7 @@ func _build_catalogs() -> void:
 	var dragon := BossData.new()
 	dragon.id = &"ashen_dragon"
 	dragon.display_name = "Ashen Dragon"
-	dragon.subtitle = "Tier 3 Brutal Boss 2 เฟส (128×128 — Placeholder)"
+	dragon.subtitle = "Tier 3 Brutal Boss 2 เฟส (128×128 | Fire Zone)"
 	dragon.tier = 3
 	dragon.sprite_size = 128
 	dragon.sprite_path = ""
@@ -545,6 +578,8 @@ func _build_catalogs() -> void:
 	dragon.move_speed = 76.0
 	dragon.attack_range = 70.0
 	dragon.has_phase_2 = true
+	dragon.signature_move = &"fire_zone"
+	dragon.arena_tint = Color(1.12, 0.84, 0.72, 1.0)
 	dragon.guaranteed_first_weapon = &"ashen_greataxe"
 	dragon.drop_table = [
 		{"weapon_id": &"ashen_greataxe", "weight": 70.0},
@@ -556,7 +591,7 @@ func _build_catalogs() -> void:
 	var seraph := BossData.new()
 	seraph.id = &"crimson_seraph"
 	seraph.display_name = "Crimson Seraph"
-	seraph.subtitle = "Tier 4 Superboss — ยากวัวตายควายล้ม (128×128)"
+	seraph.subtitle = "Tier 4 Superboss — ยากวัวตายควายล้ม (128×128 | Blink Cleave)"
 	seraph.tier = 4
 	seraph.sprite_size = 128
 	seraph.sprite_path = "res://assets/sprites/bosses_128/crimson_seraph.png"
@@ -567,6 +602,8 @@ func _build_catalogs() -> void:
 	seraph.move_speed = 86.0
 	seraph.attack_range = 76.0
 	seraph.has_phase_2 = true
+	seraph.signature_move = &"blink_slash"
+	seraph.arena_tint = Color(1.12, 0.72, 0.82, 1.0)
 	seraph.guaranteed_first_weapon = &"bloodmoon_greatsword"
 	seraph.drop_table = [
 		{"weapon_id": &"ashen_greataxe", "weight": 45.0},
