@@ -1,5 +1,5 @@
 extends Control
-## Bonfire Hub screen: Dark Medieval UI with Stats, Talismans, Weapon Forge, Boss Select, and full GM Mode panel.
+## Bonfire Hub screen: Dark Medieval UI with Stats, Flask Upgrade & Physick, Consumables, Dual Weapon Loadout (+V2.0), Codex (Bestiary & Titles), and GM Mode.
 
 var _confirm_respec: bool = false
 
@@ -14,10 +14,12 @@ var _confirm_respec: bool = false
 @onready var _header_label: Label = %HeaderLabel
 @onready var _summary_label: Label = %SummaryLabel
 @onready var _stats_box: VBoxContainer = %StatsBox
+@onready var _supplies_box: VBoxContainer = %SuppliesBox
 @onready var _talismans_box: VBoxContainer = %TalismansBox
 @onready var _weapons_box: VBoxContainer = %WeaponsBox
 @onready var _bosses_box: VBoxContainer = %BossesBox
 @onready var _btn_respec: Button = %BtnRespec
+@onready var _btn_codex: Button = %BtnCodex
 @onready var _btn_gm_mode: Button = %BtnGmMode
 @onready var _btn_gm_god: Button = %BtnGmGod
 @onready var _btn_gm_unlock: Button = %BtnGmUnlock
@@ -28,9 +30,11 @@ var _confirm_respec: bool = false
 @onready var _btn_settings: Button = %BtnSettings
 @onready var _btn_title: Button = %BtnTitle
 @onready var _settings_menu: SettingsMenu = %SettingsMenu
+@onready var _codex_menu: CodexMenu = %CodexMenu
 
 
 func _ready() -> void:
+	AudioManager.play_bgm(&"hub")
 	UITheme.style_panel(_top_bar_panel, UITheme.CRIMSON, UITheme.PANEL_ELEVATED)
 	UITheme.style_panel(_gm_panel, UITheme.CRIMSON_BRIGHT, Color(0.14, 0.05, 0.065, 0.94))
 	UITheme.style_panel(_summary_panel, UITheme.STEEL_BORDER, Color(0.06, 0.058, 0.068, 0.90))
@@ -38,11 +42,13 @@ func _ready() -> void:
 	UITheme.style_panel(_talismans_panel, UITheme.ROYAL_BLUE)
 	UITheme.style_panel(_weapons_panel, UITheme.STEEL_BORDER)
 	UITheme.style_panel(_bosses_panel, UITheme.CRIMSON)
+	UITheme.style_ice_button(_btn_codex)
 	UITheme.style_ice_button(_btn_settings)
 
 	GameState.state_changed.connect(_refresh_ui)
 	SettingsManager.settings_changed.connect(_refresh_ui)
 	_btn_respec.pressed.connect(_on_respec_pressed)
+	_btn_codex.pressed.connect(func() -> void: _codex_menu.open_menu(&"bestiary"))
 	_btn_gm_mode.pressed.connect(func() -> void: GameState.set_gm_mode(not GameState.gm_mode))
 	_btn_gm_god.pressed.connect(func() -> void: GameState.toggle_gm_god_mode())
 	_btn_gm_unlock.pressed.connect(func() -> void: GameState.unlock_all_for_gm())
@@ -65,12 +71,13 @@ func _unhandled_input(event: InputEvent) -> void:
 func _refresh_ui() -> void:
 	var cost: int = GameState.get_next_level_cost()
 	var gm_badge: String = " [GM]" if GameState.gm_mode else ""
-	_header_label.text = "† LV %d%s  |  EXP: %d (%s)  |  SHARDS: %d" % [
+	_header_label.text = "† [%s] LV %d%s | EXP: %d | SHARDS: %d | TEARS: %d" % [
+		GameState.equipped_title,
 		GameState.level,
 		gm_badge,
 		GameState.exp_points,
-		"ฟรี" if GameState.gm_mode else "อัพ %d" % cost,
 		GameState.upgrade_shards,
+		GameState.ashen_tears,
 	]
 
 	_btn_gm_mode.text = "GM: ON" if GameState.gm_mode else "GM: OFF"
@@ -88,7 +95,7 @@ func _refresh_ui() -> void:
 			UITheme.style_ice_button(_btn_gm_god)
 
 	if GameState.max_unlocked_ng_plus <= 0:
-		_btn_ng_plus.text = "NG+0 (ล็อก)"
+		_btn_ng_plus.text = "NG+0"
 		_btn_ng_plus.disabled = true
 		_btn_ng_plus.modulate = Color(0.65, 0.64, 0.62)
 	else:
@@ -96,7 +103,7 @@ func _refresh_ui() -> void:
 		_btn_ng_plus.disabled = false
 		_btn_ng_plus.modulate = UITheme.CRIMSON_BRIGHT if GameState.ng_plus_level > 0 else UITheme.IVORY
 
-	_btn_toggle_heroic.text = "HEROIC (2x)" if GameState.heroic_mode else "Normal"
+	_btn_toggle_heroic.text = "HEROIC" if GameState.heroic_mode else "Normal"
 	if GameState.heroic_mode:
 		UITheme.style_crimson_button(_btn_toggle_heroic)
 	else:
@@ -110,6 +117,7 @@ func _refresh_ui() -> void:
 
 	_refresh_summary()
 	_refresh_stats(cost)
+	_refresh_supplies()
 	_refresh_talismans()
 	_refresh_weapons()
 	_refresh_bosses()
@@ -118,7 +126,7 @@ func _refresh_ui() -> void:
 func _refresh_summary() -> void:
 	var s: Dictionary = GameState.last_battle_summary
 	if s.is_empty():
-		_summary_label.text = "Space:หลบ | F:แพร์รี่ | Q:กันโล่ | E:สกิลอาวุธ | Tab:ล็อกเป้า | F9:โหมด GM | F10:เปิด/ปิดอมตะ"
+		_summary_label.text = "Space:หลบ | F:แพร์รี่ | Q:กันโล่ | C:สลับอาวุธ | E:สกิล | T:Physick | X:หินเคลือบ | V:มีดปา | F9:GM"
 		return
 	if bool(s.get("training", false)):
 		_summary_label.text = "ออกจากโหมดฝึกซ้อมแล้ว — พร้อมลุยบอสจริง!"
@@ -129,20 +137,24 @@ func _refresh_summary() -> void:
 			int(s["gained_exp"]),
 			int(s.get("gained_shards", 0)),
 		]
+		if bool(s.get("hardcore_met", false)):
+			msg += " | ★ HARDCORE KILL (ปลุก V2.0!)"
+		if bool(s.get("gained_tear", false)):
+			msg += " | +1 Ashen Tear"
 		if bool(s.get("gauntlet_completed", false)):
-			msg += " | พิชิต BOSS RUSH สำเร็จ! (%.1f วิ)" % float(s.get("gauntlet_time", 0.0))
+			msg += " | พิชิต BOSS RUSH (%.1f วิ)" % float(s.get("gauntlet_time", 0.0))
 		if bool(s.get("no_hit", false)):
 			msg += " (No-Hit +35%!)"
 		var drop_id: StringName = s.get("dropped_weapon_id", &"")
 		if drop_id != &"":
 			var w: WeaponData = GameState.get_weapon(drop_id)
 			if bool(s.get("is_duplicate_drop", false)):
-				msg += " | ดรอปซ้ำ %s -> แปลงเป็น Shards เพิ่ม!" % w.display_name
+				msg += " | ดรอปซ้ำ %s -> Shards!" % w.display_name
 			else:
 				msg += " | ดรอป: [%s] %s (ใหม่!)" % [w.rarity_label(), w.display_name]
 		_summary_label.text = msg
 	else:
-		_summary_label.text = "พ่ายแพ้ต่อ %s — ได้รับ EXP ปลอบใจ +%d EXP (อัพสแตต/ตีบวกอาวุธแล้วกลับไปแก้มือ!)" % [
+		_summary_label.text = "พ่ายแพ้ต่อ %s — ได้รับ EXP ปลอบใจ +%d EXP (อัพสแตต/ตีบวกแล้วกลับไปแก้มือ!)" % [
 			str(s["boss_name"]),
 			int(s["gained_exp"]),
 		]
@@ -181,6 +193,45 @@ func _refresh_stats(cost: int) -> void:
 		_stats_box.add_child(row)
 
 
+func _refresh_supplies() -> void:
+	for child: Node in _supplies_box.get_children():
+		child.queue_free()
+
+	var flask_btn := Button.new()
+	var max_f: int = GameState.get_max_flasks()
+	if GameState.flask_level >= CombatMath.MAX_FLASK_LEVEL:
+		flask_btn.text = "ขวดยา Flask: %d ขวด (สูงสุดแล้ว)" % max_f
+		flask_btn.disabled = true
+	else:
+		flask_btn.text = "อัปเกรดขวดยา (%d -> %d ขวด) ใช้ 1 Ashen Tear (มี %d)" % [max_f, max_f + 1, GameState.ashen_tears]
+		flask_btn.disabled = (not GameState.gm_mode) and (GameState.ashen_tears <= 0)
+		flask_btn.pressed.connect(_on_upgrade_flask)
+	_supplies_box.add_child(flask_btn)
+
+	var physick_btn := Button.new()
+	physick_btn.text = "สูตรยาผสม [T]: %s (คลิกเปลี่ยน)" % GameState.get_physick_label()
+	UITheme.style_ice_button(physick_btn)
+	physick_btn.pressed.connect(func() -> void: GameState.cycle_physick())
+	_supplies_box.add_child(physick_btn)
+
+	var shop_row := HBoxContainer.new()
+	var resin_btn := Button.new()
+	resin_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	resin_btn.text = "หินเคลือบ [X] (%d) +%s" % [GameState.resin_count, "ฟรี" if GameState.gm_mode else "%dE" % GameState.RESIN_COST_EXP]
+	resin_btn.disabled = (not GameState.gm_mode) and (GameState.exp_points < GameState.RESIN_COST_EXP)
+	resin_btn.pressed.connect(func() -> void: GameState.buy_resin())
+
+	var knife_btn := Button.new()
+	knife_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	knife_btn.text = "มีดปา [V] (%d) +5 (%s)" % [GameState.knife_count, "ฟรี" if GameState.gm_mode else "%dE" % GameState.KNIFE_PACK_COST_EXP]
+	knife_btn.disabled = (not GameState.gm_mode) and (GameState.exp_points < GameState.KNIFE_PACK_COST_EXP)
+	knife_btn.pressed.connect(func() -> void: GameState.buy_knives())
+
+	shop_row.add_child(resin_btn)
+	shop_row.add_child(knife_btn)
+	_supplies_box.add_child(shop_row)
+
+
 func _refresh_talismans() -> void:
 	for child: Node in _talismans_box.get_children():
 		child.queue_free()
@@ -191,7 +242,7 @@ func _refresh_talismans() -> void:
 		var btn := Button.new()
 		if not unlocked:
 			btn.text = "[ปลดล็อก %dS] %s — %s" % [t.unlock_shards, t.display_name, t.description]
-			btn.disabled = GameState.upgrade_shards < t.unlock_shards
+			btn.disabled = (not GameState.gm_mode) and (GameState.upgrade_shards < t.unlock_shards)
 			btn.pressed.connect(_on_unlock_talisman.bind(t.id))
 		else:
 			var tag: String = "† [ใส่อยู่] " if equipped else ""
@@ -209,6 +260,7 @@ func _refresh_weapons() -> void:
 	for wid: StringName in GameState.owned_weapons:
 		var w: WeaponData = GameState.get_weapon(wid)
 		var up_lv: int = GameState.get_weapon_upgrade_level(wid)
+		var is_v2: bool = GameState.is_weapon_awakened(wid)
 		var dmg: int = CombatMath.calc_weapon_damage(
 			w,
 			int(GameState.stats[&"str"]),
@@ -218,23 +270,31 @@ func _refresh_weapons() -> void:
 			1,
 			false,
 			up_lv,
-			GameState.gm_mode
+			GameState.gm_mode,
+			is_v2
 		)
 		var row := HBoxContainer.new()
-		var equip_btn := Button.new()
-		var equipped_tag: String = " [ใส่]" if wid == GameState.equipped_weapon_id else ""
+		var equip1 := Button.new()
+		var v2_tag: String = " [V2.0]" if is_v2 else ""
 		var plus_tag: String = " +%d" % up_lv if up_lv > 0 else ""
-		var bleed_tag: String = " | Bleed" if w.bleed_buildup > 0.0 else ""
-		equip_btn.text = "[%s] %s%s (DMG %d%s)%s" % [w.rarity_label(), w.display_name, plus_tag, dmg, bleed_tag, equipped_tag]
-		equip_btn.modulate = w.rarity_color()
-		equip_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		equip_btn.disabled = (wid == GameState.equipped_weapon_id)
-		equip_btn.pressed.connect(_on_equip_weapon.bind(wid))
-		row.add_child(equip_btn)
+		var slot_tag: String = " [ช่อง1]" if wid == GameState.equipped_weapon_id else (" [ช่อง2]" if wid == GameState.secondary_weapon_id else "")
+		equip1.text = "[%s] %s%s%s (%d)%s" % [w.rarity_label(), w.display_name, v2_tag, plus_tag, dmg, slot_tag]
+		equip1.modulate = w.rarity_color()
+		equip1.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		equip1.disabled = (wid == GameState.equipped_weapon_id)
+		equip1.pressed.connect(_on_equip_weapon.bind(wid))
+		row.add_child(equip1)
+
+		if GameState.owned_weapons.size() > 1:
+			var equip2 := Button.new()
+			equip2.text = "ช่อง2"
+			equip2.disabled = (wid == GameState.equipped_weapon_id or wid == GameState.secondary_weapon_id)
+			equip2.pressed.connect(GameState.equip_secondary_weapon.bind(wid))
+			row.add_child(equip2)
 
 		if GameState.gm_mode:
 			var forge1 := Button.new()
-			forge1.text = "+1 ฟรี"
+			forge1.text = "+1"
 			forge1.pressed.connect(_on_upgrade_weapon.bind(wid, 1))
 			var forge5 := Button.new()
 			forge5.text = "+5"
@@ -250,7 +310,7 @@ func _refresh_weapons() -> void:
 			else:
 				var sc: int = CombatMath.calc_weapon_upgrade_shard_cost(up_lv)
 				var ec: int = CombatMath.calc_weapon_upgrade_exp_cost(up_lv)
-				forge_btn.text = "ตีบวก (%dS/%dE)" % [sc, ec]
+				forge_btn.text = "ตีบวก(%dS/%dE)" % [sc, ec]
 				forge_btn.disabled = (GameState.upgrade_shards < sc or GameState.exp_points < ec)
 				forge_btn.pressed.connect(_on_upgrade_weapon.bind(wid, 1))
 			row.add_child(forge_btn)
@@ -263,7 +323,7 @@ func _refresh_bosses() -> void:
 		child.queue_free()
 
 	var train_btn := Button.new()
-	train_btn.text = "† โหมดฝึกซ้อมแพร์รี่ / หลบ / กันโล่ (อมตะ ไม่ตาย!)"
+	train_btn.text = "† โหมดฝึกซ้อมแพร์รี่ & วัดจังหวะ Timing Meter (อมตะ ไม่ตาย!)"
 	UITheme.style_ice_button(train_btn)
 	train_btn.pressed.connect(_on_start_training)
 	_bosses_box.add_child(train_btn)
@@ -293,11 +353,13 @@ func _refresh_bosses() -> void:
 			GameState.ng_plus_level
 		)
 		var mode_tag: String = " [HEROIC]" if GameState.heroic_mode else ""
+		var v2_mark: String = " ★V2.0" if GameState.is_weapon_awakened(boss.guaranteed_first_weapon) else ""
 		var btn := Button.new()
-		btn.text = "ท้าสู้: %s%s%s — %s | EXP: %d (ชนะ %d)" % [
+		btn.text = "ท้าสู้: %s%s%s%s — %s | EXP: %d (ชนะ %d)" % [
 			boss.display_name,
 			mode_tag,
 			ng_tag,
+			v2_mark,
 			boss.subtitle,
 			exp_preview,
 			clears,
@@ -309,6 +371,11 @@ func _refresh_bosses() -> void:
 func _on_upgrade_stat(stat_key: StringName, amount: int = 1) -> void:
 	_confirm_respec = false
 	GameState.upgrade_stat(stat_key, amount)
+
+
+func _on_upgrade_flask() -> void:
+	if GameState.upgrade_flask():
+		AudioManager.play_sfx(&"heal")
 
 
 func _on_gm_add_exp() -> void:

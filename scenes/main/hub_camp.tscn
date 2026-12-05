@@ -1,8 +1,9 @@
-[gd_scene load_steps=4 format=3]
+[gd_scene load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/main/hub_camp.gd" id="1_hub"]
 [ext_resource type="PackedScene" path="res://scenes/ui/settings_menu.tscn" id="2_settings"]
 [ext_resource type="Script" path="res://scripts/ui/gothic_backdrop.gd" id="3_bg"]
+[ext_resource type="PackedScene" path="res://scenes/ui/codex_menu.tscn" id="4_codex"]
 
 [node name="HubCamp" type="Control"]
 layout_mode = 3
@@ -45,15 +46,20 @@ layout_mode = 2
 
 [node name="TopBar" type="HBoxContainer" parent="Margin/MainVBox/TopBarPanel"]
 layout_mode = 2
-theme_override_constants/separation = 5
+theme_override_constants/separation = 4
 
 [node name="HeaderLabel" type="Label" parent="Margin/MainVBox/TopBarPanel/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 theme_override_colors/font_color = Color(0.89, 0.87, 0.82, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 10
 text = "ASHEN BOSS RUSH"
+
+[node name="BtnCodex" type="Button" parent="Margin/MainVBox/TopBarPanel/TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "บันทึก/ฉายา"
 
 [node name="BtnGmMode" type="Button" parent="Margin/MainVBox/TopBarPanel/TopBar"]
 unique_name_in_owner = true
@@ -151,7 +157,7 @@ theme_override_constants/separation = 4
 [node name="StatsTitle" type="Label" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel/StatsScroll/StatsVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.78, 0.22, 0.26, 1)
-text = "† อัพสแตต (BONFIRE)"
+text = "† อัพสแตต & ขวดยา (BONFIRE)"
 
 [node name="StatsBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel/StatsScroll/StatsVBox"]
 unique_name_in_owner = true
@@ -162,6 +168,16 @@ theme_override_constants/separation = 3
 unique_name_in_owner = true
 layout_mode = 2
 text = "รีเซ็ตสแตตคืน EXP (Respec)"
+
+[node name="SuppliesTitle" type="Label" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel/StatsScroll/StatsVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.54, 0.65, 0.8, 1)
+text = "† ขวดยาผสม (Physick) & เสบียง"
+
+[node name="SuppliesBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel/StatsScroll/StatsVBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 3
 
 [node name="TalismansPanel" type="PanelContainer" parent="Margin/MainVBox/Columns/LeftCol"]
 unique_name_in_owner = true
@@ -189,7 +205,7 @@ theme_override_constants/separation = 3
 [node name="RightCol" type="VBoxContainer" parent="Margin/MainVBox/Columns"]
 layout_mode = 2
 size_flags_horizontal = 3
-size_flags_stretch_ratio = 1.45
+size_flags_stretch_ratio = 1.48
 theme_override_constants/separation = 6
 
 [node name="WeaponsPanel" type="PanelContainer" parent="Margin/MainVBox/Columns/RightCol"]
@@ -208,7 +224,7 @@ theme_override_constants/separation = 4
 [node name="WeaponsTitle" type="Label" parent="Margin/MainVBox/Columns/RightCol/WeaponsPanel/WeaponsScroll/WeaponsVBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.89, 0.87, 0.82, 1)
-text = "† อาวุธ & โรงตีเหล็ก (+0 ถึง +10 / ไม่จำกัดใน GM)"
+text = "† อาวุธ 2 ช่อง (กด C สลับ) & โรงตีเหล็ก"
 
 [node name="WeaponsBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/WeaponsPanel/WeaponsScroll/WeaponsVBox"]
 unique_name_in_owner = true
@@ -239,4 +255,7 @@ layout_mode = 2
 theme_override_constants/separation = 3
 
 [node name="SettingsMenu" parent="." instance=ExtResource("2_settings")]
+unique_name_in_owner = true
+
+[node name="CodexMenu" parent="." instance=ExtResource("4_codex")]
 unique_name_in_owner = true

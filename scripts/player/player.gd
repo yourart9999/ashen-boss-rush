@@ -1,15 +1,21 @@
 class_name Player
 extends CharacterBody2D
-## 2D Top-Down 360-degree Souls-like player: 3-Hit Combo, Weapon Skill, Guard/Block, Dodge i-frames, Parry/Deflect, Riposte, Talismans, and Mobile Touch support.
+## 2D Top-Down 360-degree Souls-like player: Dual Weapon Swap, 3-Hit Combo, Weapon Skill, Perfect Dodge + Counter Strike, Guard/Block + Guard Counter, Parry Timing Meter, Physick, Resin, Throwing Knives, and Mobile Touch support.
 
 signal hp_changed(current: int, maximum: int)
 signal stamina_changed(current: float, maximum: float)
 signal flasks_changed(current: int, maximum: int)
 signal skill_cooldown_changed(remaining: float, total: float, skill_name: String)
+signal items_changed(physick_left: int, resin_left: int, knives_left: int, buffs_text: String)
+signal weapon_swapped(new_weapon: WeaponData)
 signal parry_succeeded(boss: Node2D)
+signal perfect_dodge_succeeded(world_pos: Vector2)
+signal guard_counter_landed(damage: int)
 signal riposte_landed(damage: int)
 signal dodge_started(world_pos: Vector2)
+signal knife_thrown(spawn_pos: Vector2, direction: Vector2)
 signal lock_on_changed(locked: bool)
+signal parry_timing_feedback(message: String)
 signal combat_callout(text: String, color: Color, world_pos: Vector2)
 signal died
 
@@ -17,6 +23,7 @@ enum State {
 	IDLE_MOVE,
 	ATTACK_LIGHT,
 	ATTACK_HEAVY,
+	GUARD_COUNTER,
 	SKILL,
 	DODGE,
 	PARRY,
@@ -27,15 +34,17 @@ enum State {
 }
 
 const MOVE_SPEED: float = 114.0
-const DODGE_SPEED: float = 248.0
+const DODGE_SPEED: float = 250.0
 const DODGE_DURATION: float = 0.30
 const DODGE_IFRAMES: float = 0.24
+const PERFECT_DODGE_PC: float = 0.14
+const PERFECT_DODGE_MOBILE: float = 0.18
 const DODGE_STAMINA: float = 20.0
 const PARRY_DURATION: float = 0.34
 const PARRY_ACTIVE_PC: float = 0.18
 const PARRY_ACTIVE_MOBILE: float = 0.23
 const PARRY_STAMINA: float = 12.0
-const HEAL_DURATION: float = 0.48
+const HEAL_DURATION: float = 0.46
 const STAMINA_REGEN: float = 34.0
 const STAMINA_REGEN_DELAY: float = 0.55
 const INPUT_BUFFER_TIME: float = 0.15
@@ -48,9 +57,17 @@ var max_stamina: float = 80.0
 var stamina: float = 80.0
 var flasks: int = 3
 var max_flasks: int = 3
+var physick_charges: int = 1
 var took_damage: bool = false
 var lock_on_enabled: bool = true
 var is_guarding: bool = false
+
+# Telemetry for Hardcore Kill conditions & achievements
+var parries_in_fight: int = 0
+var parry_streak: int = 0
+var perfect_dodges_in_fight: int = 0
+var ripostes_in_fight: int = 0
+var flasks_used_in_fight: int = 0
 
 var facing: Vector2 = Vector2.RIGHT
 var mobile_move_vector: Vector2 = Vector2.ZERO
@@ -59,18 +76,30 @@ var target_boss: Node2D = null
 
 var _bonuses: Dictionary = {}
 var _state_timer: float = 0.0
+var _dodge_elapsed: float = 0.0
 var _iframe_timer: float = 0.0
 var _parry_active_timer: float = 0.0
 var _stamina_delay_timer: float = 0.0
 var _skill_cd_timer: float = 0.0
 var _combo_step: int = 0
 var _combo_reset_timer: float = 0.0
+var _counter_strike_timer: float = 0.0
+var _guard_counter_timer: float = 0.0
+var _resin_timer: float = 0.0
+var _stamina_surge_timer: float = 0.0
+var _crimson_fury_timer: float = 0.0
+var _iron_bubble_active: bool = false
+var _knife_cd_timer: float = 0.0
+
+var _last_parry_press_msec: int = -99999
+var _last_boss_hit_msec: int = -99999
+
 var _dodge_dir: Vector2 = Vector2.RIGHT
 var _attack_hit_applied: bool = false
 var _buffered_action: StringName = &""
 var _buffer_timer: float = 0.0
 var _slash_visual_timer: float = 0.0
-var _slash_is_skill: bool = false
+var _slash_mode: StringName = &"normal"
 var _parry_flash_timer: float = 0.0
 
 @onready var _sprite: Sprite2D = %Sprite2D
@@ -82,6 +111,9 @@ func _ready() -> void:
 	hp = max_hp
 	max_stamina = GameState.get_max_stamina()
 	stamina = max_stamina
+	max_flasks = GameState.get_max_flasks()
+	flasks = max_flasks
+	physick_charges = 1
 	lock_on_enabled = SettingsManager.auto_lock_on
 	var weapon: WeaponData = GameState.get_equipped_weapon()
 	hp_changed.emit(hp, max_hp)
@@ -89,6 +121,27 @@ func _ready() -> void:
 	flasks_changed.emit(flasks, max_flasks)
 	skill_cooldown_changed.emit(0.0, weapon.skill_cooldown, weapon.skill_name)
 	lock_on_changed.emit(lock_on_enabled)
+	_emit_items_state()
+
+
+func get_battle_telemetry() -> Dictionary:
+	return {
+		"parries": parries_in_fight,
+		"perfect_dodges": perfect_dodges_in_fight,
+		"ripostes": ripostes_in_fight,
+		"flasks_used": flasks_used_in_fight,
+		"no_hit": not took_damage,
+	}
+
+
+func apply_shockwave_push(origin: Vector2, force: float) -> void:
+	if state == State.DEAD:
+		return
+	var dir: Vector2 = (global_position - origin).normalized()
+	if dir.length_squared() < 0.1:
+		dir = Vector2.LEFT
+	velocity = dir * force
+	_iframe_timer = maxf(_iframe_timer, 0.35)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -98,7 +151,15 @@ func _unhandled_input(event: InputEvent) -> void:
 		lock_on_enabled = not lock_on_enabled
 		lock_on_changed.emit(lock_on_enabled)
 		return
-	if event.is_action_pressed(&"dodge"):
+	if event.is_action_pressed(&"swap_weapon"):
+		queue_action(&"swap_weapon")
+	elif event.is_action_pressed(&"use_physick"):
+		queue_action(&"use_physick")
+	elif event.is_action_pressed(&"use_resin"):
+		queue_action(&"use_resin")
+	elif event.is_action_pressed(&"throw_knife"):
+		queue_action(&"throw_knife")
+	elif event.is_action_pressed(&"dodge"):
 		queue_action(&"dodge")
 	elif event.is_action_pressed(&"parry"):
 		queue_action(&"parry")
@@ -115,6 +176,12 @@ func _unhandled_input(event: InputEvent) -> void:
 func queue_action(action_name: StringName) -> void:
 	if state == State.DEAD:
 		return
+	if action_name == &"parry":
+		var now_ms: int = Time.get_ticks_msec()
+		_last_parry_press_msec = now_ms
+		var since_hit_s: float = float(now_ms - _last_boss_hit_msec) / 1000.0
+		if GameState.training_mode and since_hit_s > 0.01 and since_hit_s <= 0.42:
+			parry_timing_feedback.emit("กดช้าไป %.2f วิ — กดทันทีที่วงขาววาบ!" % since_hit_s)
 	_buffered_action = action_name
 	_buffer_timer = INPUT_BUFFER_TIME
 
@@ -130,9 +197,15 @@ func is_parrying() -> bool:
 func receive_boss_attack(damage: int, parryable: bool, attacker: Node2D) -> StringName:
 	if state == State.DEAD:
 		return &"ignored"
+	var now_ms: int = Time.get_ticks_msec()
+
 	if is_parrying() and parryable:
 		_parry_flash_timer = 0.25
 		_iframe_timer = 0.24
+		parries_in_fight += 1
+		parry_streak += 1
+		if parry_streak >= 5:
+			GameState.unlock_achievement(&"parry_master")
 		stamina = minf(stamina + 22.0, max_stamina)
 		stamina_changed.emit(stamina, max_stamina)
 		var leech: int = int(_bonuses.get("lifesteal_on_parry_riposte", 0))
@@ -142,15 +215,31 @@ func receive_boss_attack(damage: int, parryable: bool, attacker: Node2D) -> Stri
 			combat_callout.emit("+%d HP" % leech, Color(0.5, 1.0, 0.6), global_position + Vector2(18, -22))
 		AudioManager.play_sfx(&"parry", 0.04)
 		SettingsManager.trigger_haptic(40)
-		combat_callout.emit("PARRY!", Color(1.0, 0.92, 0.4), global_position + Vector2(0, -28))
+		combat_callout.emit("PARRY!", Color(0.95, 0.90, 0.72), global_position + Vector2(0, -28))
+		if GameState.training_mode:
+			parry_timing_feedback.emit("จังหวะเป๊ะ! PERFECT PARRY (ติดกัน %d ครั้ง)" % parry_streak)
 		parry_succeeded.emit(attacker)
 		queue_redraw()
 		return &"parried"
+
 	if is_invulnerable():
-		combat_callout.emit("DODGE!", Color(0.55, 0.88, 1.0), global_position + Vector2(0, -24))
+		# Check for Perfect Dodge (last-second evade during the early frames of Dodge Roll)
+		var pd_win: float = PERFECT_DODGE_MOBILE if GameState.is_mobile_controls_enabled() else PERFECT_DODGE_PC
+		if state == State.DODGE and _dodge_elapsed <= pd_win:
+			perfect_dodges_in_fight += 1
+			_counter_strike_timer = 1.80
+			stamina = minf(stamina + 25.0, max_stamina)
+			stamina_changed.emit(stamina, max_stamina)
+			AudioManager.play_sfx(&"perfect_dodge", 0.04)
+			SettingsManager.trigger_haptic(35)
+			combat_callout.emit("PERFECT DODGE!", Color(0.45, 0.78, 1.0), global_position + Vector2(0, -30))
+			perfect_dodge_succeeded.emit(global_position)
+			_emit_items_state()
+		else:
+			combat_callout.emit("DODGE!", Color(0.62, 0.76, 0.90), global_position + Vector2(0, -24))
 		return &"dodged"
 
-	# Shield Block (reduces damage at the cost of Stamina; cannot cleanly block unparryable red AoE without guard break risk)
+	# Shield Block (Guard) + Guard Counter setup
 	if is_guarding and state == State.IDLE_MOVE and stamina >= 6.0:
 		var g: Dictionary = CombatMath.calc_guard_result(
 			damage,
@@ -167,25 +256,44 @@ func receive_boss_attack(damage: int, parryable: bool, attacker: Node2D) -> Stri
 			state = State.GUARD_BROKEN
 			_state_timer = 0.52
 			is_guarding = false
+			_guard_counter_timer = 0.0
 			AudioManager.play_sfx(&"guard_break")
 			SettingsManager.trigger_haptic(60)
-			combat_callout.emit("GUARD BREAK!", Color(1.0, 0.45, 0.25), global_position + Vector2(0, -28))
+			combat_callout.emit("GUARD BREAK!", Color(0.88, 0.34, 0.25), global_position + Vector2(0, -28))
 		else:
+			_guard_counter_timer = 0.80
 			AudioManager.play_sfx(&"block")
 			SettingsManager.trigger_haptic(20)
-			combat_callout.emit("BLOCK -%d" % g_dmg, Color(0.55, 0.82, 1.0), global_position + Vector2(0, -26))
+			combat_callout.emit("BLOCK! (ตีหนัก=สวน)", Color(0.55, 0.72, 0.90), global_position + Vector2(0, -26))
 		if is_instance_valid(attacker):
 			velocity = (global_position - attacker.global_position).normalized() * 85.0
 		return &"blocked"
+
+	# Physick Iron Bubble absorbs 1 full hit cleanly!
+	if _iron_bubble_active:
+		_iron_bubble_active = false
+		_iframe_timer = 0.30
+		AudioManager.play_sfx(&"block")
+		SettingsManager.trigger_haptic(35)
+		combat_callout.emit("BUBBLE ABSORBED!", Color(0.89, 0.87, 0.83), global_position + Vector2(0, -30))
+		_emit_items_state()
+		return &"dodged"
 
 	if GameState.gm_mode and GameState.gm_god_mode:
 		combat_callout.emit("IMMORTAL!", Color(0.92, 0.86, 0.72), global_position + Vector2(0, -28))
 		return &"dodged"
 
+	_last_boss_hit_msec = now_ms
+	parry_streak = 0
+	if GameState.training_mode and parryable:
+		var since_parry_s: float = float(now_ms - _last_parry_press_msec) / 1000.0
+		if since_parry_s > 0.05 and since_parry_s <= 0.58:
+			parry_timing_feedback.emit("กดเร็วไป %.2f วิ — รออีกนิดค่อยกดแพร์รี่!" % since_parry_s)
+
 	took_damage = true
 	AudioManager.play_sfx(&"hurt")
 	SettingsManager.trigger_haptic(55)
-	combat_callout.emit("-%d" % damage, Color(1.0, 0.35, 0.35), global_position + Vector2(0, -26))
+	combat_callout.emit("-%d" % damage, Color(0.92, 0.26, 0.28), global_position + Vector2(0, -26))
 	_sprite.modulate = Color(1.0, 0.35, 0.35)
 	_apply_hp_damage(damage)
 	if state != State.DEAD:
@@ -205,7 +313,7 @@ func _apply_hp_damage(amount: int) -> void:
 	if hp <= 0 and GameState.training_mode:
 		hp = max_hp
 		hp_changed.emit(hp, max_hp)
-		combat_callout.emit("TRAINING REFILL", Color(0.55, 1.0, 0.7), global_position + Vector2(0, -34))
+		combat_callout.emit("TRAINING REFILL", Color(0.55, 0.88, 0.65), global_position + Vector2(0, -34))
 		return
 	hp_changed.emit(hp, max_hp)
 	if hp <= 0:
@@ -216,6 +324,8 @@ func _apply_hp_damage(amount: int) -> void:
 
 func _physics_process(delta: float) -> void:
 	var weapon: WeaponData = GameState.get_equipped_weapon()
+	var buffs_changed: bool = false
+
 	if _iframe_timer > 0.0:
 		_iframe_timer = maxf(_iframe_timer - delta, 0.0)
 	if _parry_active_timer > 0.0:
@@ -234,11 +344,33 @@ func _physics_process(delta: float) -> void:
 		_combo_reset_timer = maxf(_combo_reset_timer - delta, 0.0)
 		if _combo_reset_timer <= 0.0:
 			_combo_step = 0
+	if _counter_strike_timer > 0.0:
+		_counter_strike_timer = maxf(_counter_strike_timer - delta, 0.0)
+		if _counter_strike_timer <= 0.0:
+			buffs_changed = true
+	if _guard_counter_timer > 0.0:
+		_guard_counter_timer = maxf(_guard_counter_timer - delta, 0.0)
+	if _knife_cd_timer > 0.0:
+		_knife_cd_timer = maxf(_knife_cd_timer - delta, 0.0)
+	if _resin_timer > 0.0:
+		_resin_timer = maxf(_resin_timer - delta, 0.0)
+		buffs_changed = true
+	if _stamina_surge_timer > 0.0:
+		_stamina_surge_timer = maxf(_stamina_surge_timer - delta, 0.0)
+		buffs_changed = true
+	if _crimson_fury_timer > 0.0:
+		_crimson_fury_timer = maxf(_crimson_fury_timer - delta, 0.0)
+		buffs_changed = true
 	if _skill_cd_timer > 0.0:
 		_skill_cd_timer = maxf(_skill_cd_timer - delta, 0.0)
 		skill_cooldown_changed.emit(_skill_cd_timer, weapon.skill_cooldown, weapon.skill_name)
 
+	if buffs_changed:
+		_emit_items_state()
+
 	var regen_mult: float = float(_bonuses.get("stamina_regen_mult", 1.0)) * (0.35 if is_guarding else 1.0)
+	if _stamina_surge_timer > 0.0:
+		regen_mult *= 2.0
 	if _stamina_delay_timer > 0.0:
 		_stamina_delay_timer = maxf(_stamina_delay_timer - delta, 0.0)
 	elif state == State.IDLE_MOVE and stamina < max_stamina:
@@ -250,8 +382,9 @@ func _physics_process(delta: float) -> void:
 			_process_idle_move()
 		State.DODGE:
 			_state_timer -= delta
+			_dodge_elapsed += delta
 			velocity = _dodge_dir * DODGE_SPEED
-			_sprite.modulate = Color(0.65, 0.85, 1.0, 0.65)
+			_sprite.modulate = Color(0.65, 0.78, 0.92, 0.65)
 			if _state_timer <= 0.0:
 				_return_to_idle()
 		State.PARRY:
@@ -259,12 +392,16 @@ func _physics_process(delta: float) -> void:
 			velocity = velocity.move_toward(Vector2.ZERO, 600.0 * delta)
 			if _state_timer <= 0.0:
 				_return_to_idle()
-		State.ATTACK_LIGHT, State.ATTACK_HEAVY, State.SKILL:
+		State.ATTACK_LIGHT, State.ATTACK_HEAVY, State.GUARD_COUNTER, State.SKILL:
 			_state_timer -= delta
 			velocity = velocity.move_toward(Vector2.ZERO, 480.0 * delta)
 			if not _attack_hit_applied and _state_timer <= 0.14:
 				_attack_hit_applied = true
-				_apply_melee_hit(state == State.ATTACK_HEAVY, state == State.SKILL)
+				_apply_melee_hit(
+					state == State.ATTACK_HEAVY,
+					state == State.SKILL,
+					state == State.GUARD_COUNTER
+				)
 			if _state_timer <= 0.0:
 				_return_to_idle()
 		State.HEAL:
@@ -281,7 +418,7 @@ func _physics_process(delta: float) -> void:
 		State.DEAD:
 			velocity = Vector2.ZERO
 
-	if GameState.is_placeholder_labels_enabled() or is_guarding:
+	if GameState.is_placeholder_labels_enabled() or is_guarding or _iron_bubble_active or _resin_timer > 0.0:
 		queue_redraw()
 	move_and_slide()
 
@@ -310,12 +447,60 @@ func _execute_action(act: StringName, move_vec: Vector2) -> void:
 	var weapon: WeaponData = GameState.get_equipped_weapon()
 	is_guarding = false
 	match act:
+		&"swap_weapon":
+			if GameState.swap_equipped_weapons():
+				_combo_step = 0
+				var new_w: WeaponData = GameState.get_equipped_weapon()
+				AudioManager.play_sfx(&"swap")
+				combat_callout.emit("SWAP: %s" % new_w.display_name, Color(0.89, 0.87, 0.83), global_position + Vector2(0, -30))
+				weapon_swapped.emit(new_w)
+				skill_cooldown_changed.emit(_skill_cd_timer, new_w.skill_cooldown, new_w.skill_name)
+			else:
+				combat_callout.emit("ยังไม่ได้ใส่อาวุธช่อง 2!", Color(0.65, 0.62, 0.60), global_position + Vector2(0, -24))
+		&"use_physick":
+			if physick_charges <= 0:
+				return
+			physick_charges -= 1
+			AudioManager.play_sfx(&"physick")
+			match GameState.selected_physick:
+				&"iron_bubble":
+					_iron_bubble_active = true
+					combat_callout.emit("เกราะโลหิต (1-HIT)", Color(0.89, 0.87, 0.83), global_position + Vector2(0, -30))
+				&"stamina_surge":
+					_stamina_surge_timer = 18.0
+					stamina = max_stamina
+					stamina_changed.emit(stamina, max_stamina)
+					combat_callout.emit("STAMINA SURGE 18s", Color(0.55, 0.72, 0.90), global_position + Vector2(0, -30))
+				&"crimson_fury":
+					_crimson_fury_timer = 18.0
+					combat_callout.emit("CRIMSON FURY +30%", Color(0.88, 0.24, 0.28), global_position + Vector2(0, -30))
+			_emit_items_state()
+		&"use_resin":
+			if not GameState.consume_resin():
+				combat_callout.emit("หินเคลือบหมด!", Color(0.65, 0.62, 0.60), global_position + Vector2(0, -24))
+				return
+			_resin_timer = 25.0
+			AudioManager.play_sfx(&"resin")
+			combat_callout.emit("BLOOD RESIN 25s!", Color(0.88, 0.22, 0.26), global_position + Vector2(0, -30))
+			_emit_items_state()
+		&"throw_knife":
+			if _knife_cd_timer > 0.0:
+				return
+			if not GameState.consume_knife():
+				combat_callout.emit("มีดปาหมด!", Color(0.65, 0.62, 0.60), global_position + Vector2(0, -24))
+				return
+			_knife_cd_timer = 0.45
+			_face_boss_if_near()
+			AudioManager.play_sfx(&"knife")
+			knife_thrown.emit(global_position + facing * 14.0, facing)
+			_emit_items_state()
 		&"dodge":
 			var d_cost: float = DODGE_STAMINA * float(_bonuses.get("dodge_stamina_mult", 1.0))
 			if not _consume_stamina(d_cost):
 				return
 			state = State.DODGE
 			_state_timer = DODGE_DURATION
+			_dodge_elapsed = 0.0
 			_iframe_timer = DODGE_IFRAMES
 			_dodge_dir = move_vec.normalized() if move_vec.length_squared() > 0.01 else facing
 			facing = _dodge_dir
@@ -338,14 +523,24 @@ func _execute_action(act: StringName, move_vec: Vector2) -> void:
 				return
 			_combo_step = (_combo_step % 3) + 1
 			_combo_reset_timer = COMBO_RESET_TIME
-			_start_attack(State.ATTACK_LIGHT, weapon.swing_duration, false)
+			_start_attack(State.ATTACK_LIGHT, weapon.swing_duration, &"normal")
 			AudioManager.play_sfx(&"slash")
 		&"attack_heavy":
-			if not _consume_stamina(weapon.stamina_cost * 1.45):
-				return
-			_combo_step = 0
-			_start_attack(State.ATTACK_HEAVY, weapon.swing_duration * 1.35, false)
-			AudioManager.play_sfx(&"heavy")
+			if _guard_counter_timer > 0.0:
+				_guard_counter_timer = 0.0
+				if not _consume_stamina(weapon.stamina_cost * 1.2):
+					return
+				_combo_step = 0
+				_start_attack(State.GUARD_COUNTER, weapon.swing_duration * 1.25, &"guard_counter")
+				velocity = facing * 145.0
+				AudioManager.play_sfx(&"guard_counter")
+				combat_callout.emit("GUARD COUNTER!", Color(0.55, 0.78, 0.96), global_position + Vector2(0, -32))
+			else:
+				if not _consume_stamina(weapon.stamina_cost * 1.45):
+					return
+				_combo_step = 0
+				_start_attack(State.ATTACK_HEAVY, weapon.swing_duration * 1.35, &"heavy")
+				AudioManager.play_sfx(&"heavy")
 		&"weapon_skill":
 			if _skill_cd_timer > 0.0:
 				return
@@ -354,42 +549,55 @@ func _execute_action(act: StringName, move_vec: Vector2) -> void:
 			_combo_step = 0
 			_skill_cd_timer = weapon.skill_cooldown
 			skill_cooldown_changed.emit(_skill_cd_timer, weapon.skill_cooldown, weapon.skill_name)
-			_start_attack(State.SKILL, weapon.swing_duration * 1.4, true)
+			_start_attack(State.SKILL, weapon.swing_duration * 1.4, &"skill")
 			velocity = facing * 170.0
 			AudioManager.play_sfx(&"skill")
-			combat_callout.emit(weapon.skill_name.to_upper() + "!", Color(1.0, 0.85, 0.35), global_position + Vector2(0, -32))
+			combat_callout.emit(weapon.skill_name.to_upper() + "!", Color(0.95, 0.85, 0.65), global_position + Vector2(0, -32))
 		&"heal":
 			if flasks <= 0 or hp >= max_hp:
 				return
 			state = State.HEAL
 			_state_timer = HEAL_DURATION
-			_sprite.modulate = Color(0.55, 1.0, 0.65)
+			_sprite.modulate = Color(0.55, 0.92, 0.65)
 			AudioManager.play_sfx(&"heal")
 
 
-func _start_attack(attack_state: State, duration: float, is_skill: bool) -> void:
+func _start_attack(attack_state: State, duration: float, slash_mode: StringName) -> void:
 	state = attack_state
 	_state_timer = duration
 	_attack_hit_applied = false
 	_slash_visual_timer = duration
-	_slash_is_skill = is_skill
+	_slash_mode = slash_mode
 	_face_boss_if_near()
 	velocity = facing * (120.0 if _combo_step == 3 else 68.0)
 	queue_redraw()
 
 
-func _apply_melee_hit(is_heavy: bool, is_skill: bool) -> void:
+func _apply_melee_hit(is_heavy: bool, is_skill: bool, is_guard_counter: bool) -> void:
 	if not is_instance_valid(target_boss):
 		return
 	var weapon: WeaponData = GameState.get_equipped_weapon()
 	var dist: float = global_position.distance_to(target_boss.global_position)
 	var boss_radius: float = float(target_boss.get("hit_radius")) if target_boss.get("hit_radius") != null else 30.0
-	var reach_bonus: float = (14.0 if is_skill else 0.0) + 6.0
+	var reach_bonus: float = (14.0 if (is_skill or is_guard_counter) else 0.0) + 6.0
 	if dist > weapon.reach_px + reach_bonus + boss_radius:
 		return
 
 	var boss_staggered: bool = bool(target_boss.call("is_staggered"))
 	var up_lv: int = GameState.get_weapon_upgrade_level(weapon.id)
+	var is_v2: bool = GameState.is_weapon_awakened(weapon.id)
+	var is_counter_strike: bool = (_counter_strike_timer > 0.0)
+	if is_counter_strike:
+		_counter_strike_timer = 0.0
+		GameState.unlock_achievement(&"perfect_shadow")
+		_emit_items_state()
+
+	var buff_mult: float = 1.0
+	if _resin_timer > 0.0:
+		buff_mult *= 1.22
+	if _crimson_fury_timer > 0.0:
+		buff_mult *= 1.30
+
 	var dmg: int = CombatMath.calc_weapon_damage(
 		weapon,
 		int(GameState.stats[&"str"]),
@@ -399,10 +607,16 @@ func _apply_melee_hit(is_heavy: bool, is_skill: bool) -> void:
 		_combo_step if state == State.ATTACK_LIGHT else 1,
 		is_skill,
 		up_lv,
-		GameState.gm_mode
+		GameState.gm_mode,
+		is_v2,
+		is_counter_strike,
+		is_guard_counter,
+		buff_mult
 	)
 	var posture_dmg: float = weapon.posture_damage
-	if is_skill:
+	if is_guard_counter:
+		posture_dmg *= 2.4
+	elif is_skill:
 		posture_dmg *= weapon.skill_posture_mult
 	elif is_heavy:
 		posture_dmg *= 1.6
@@ -410,11 +624,18 @@ func _apply_melee_hit(is_heavy: bool, is_skill: bool) -> void:
 		posture_dmg *= 1.35
 
 	var bleed_amt: float = weapon.bleed_buildup + float(_bonuses.get("bleed_buildup_per_hit", 0.0))
-	if is_heavy or is_skill:
+	if _resin_timer > 0.0:
+		bleed_amt += 15.0
+	if is_heavy or is_skill or is_guard_counter:
 		bleed_amt *= 1.4
 
 	target_boss.call("take_player_hit", dmg, posture_dmg, boss_staggered, bleed_amt)
+	if is_counter_strike:
+		combat_callout.emit("COUNTER -%d!" % dmg, Color(0.55, 0.80, 1.0), target_boss.global_position + Vector2(0, -34))
+	if is_guard_counter:
+		guard_counter_landed.emit(dmg)
 	if boss_staggered:
+		ripostes_in_fight += 1
 		var leech: int = int(_bonuses.get("lifesteal_on_parry_riposte", 0))
 		if leech > 0 and hp < max_hp:
 			hp = mini(hp + leech, max_hp)
@@ -426,11 +647,12 @@ func _apply_melee_hit(is_heavy: bool, is_skill: bool) -> void:
 
 func _finish_heal() -> void:
 	flasks = maxi(flasks - 1, 0)
+	flasks_used_in_fight += 1
 	var heal_amt: int = int(roundf(float(max_hp) * 0.45))
 	hp = mini(hp + heal_amt, max_hp)
 	hp_changed.emit(hp, max_hp)
 	flasks_changed.emit(flasks, max_flasks)
-	combat_callout.emit("+%d HP" % heal_amt, Color(0.45, 1.0, 0.55), global_position + Vector2(0, -28))
+	combat_callout.emit("+%d HP" % heal_amt, Color(0.55, 0.90, 0.62), global_position + Vector2(0, -28))
 
 
 func _consume_stamina(cost: float) -> bool:
@@ -446,6 +668,21 @@ func _return_to_idle() -> void:
 	state = State.IDLE_MOVE
 	_sprite.modulate = Color.WHITE
 	queue_redraw()
+
+
+func _emit_items_state() -> void:
+	var tags: Array[String] = []
+	if _iron_bubble_active:
+		tags.append("BUBBLE")
+	if _stamina_surge_timer > 0.0:
+		tags.append("STAM %ds" % int(ceilf(_stamina_surge_timer)))
+	if _crimson_fury_timer > 0.0:
+		tags.append("FURY %ds" % int(ceilf(_crimson_fury_timer)))
+	if _resin_timer > 0.0:
+		tags.append("RESIN %ds" % int(ceilf(_resin_timer)))
+	if _counter_strike_timer > 0.0:
+		tags.append("COUNTER!")
+	items_changed.emit(physick_charges, GameState.resin_count, GameState.knife_count, " | ".join(tags))
 
 
 func _get_move_input() -> Vector2:
@@ -474,6 +711,8 @@ func _state_tag() -> String:
 			return "COMBO_%d" % maxi(_combo_step, 1)
 		State.ATTACK_HEAVY:
 			return "ATK_HEAVY"
+		State.GUARD_COUNTER:
+			return "GUARD COUNTER!"
 		State.SKILL:
 			return "SKILL: %s" % GameState.get_equipped_weapon().skill_name
 		State.DODGE:
@@ -494,21 +733,31 @@ func _state_tag() -> String:
 func _draw() -> void:
 	if GameState.is_placeholder_labels_enabled():
 		var box := Rect2(-32.0, -32.0, 64.0, 64.0)
-		draw_rect(box, Color(0.35, 0.78, 1.0, 0.55), false, 1.0)
+		draw_rect(box, Color(0.45, 0.60, 0.78, 0.55), false, 1.0)
 		var font: Font = ThemeDB.fallback_font
 		var tag: String = "PLAYER 64x64 | %s" % _state_tag()
-		draw_string(font, Vector2(-46.0, -36.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.75, 0.92, 1.0, 0.95))
+		draw_string(font, Vector2(-46.0, -36.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.89, 0.87, 0.83, 0.95))
 
+	if _iron_bubble_active:
+		draw_arc(Vector2.ZERO, 24.0, 0.0, TAU, 24, Color(0.89, 0.87, 0.83, 0.72), 1.8)
+	if _resin_timer > 0.0:
+		draw_arc(Vector2.ZERO, 18.0, 0.0, TAU, 16, Color(0.76, 0.18, 0.22, 0.55), 1.5)
 	if is_guarding and state == State.IDLE_MOVE:
-		draw_arc(Vector2.ZERO, 21.0, facing.angle() - 1.15, facing.angle() + 1.15, 14, Color(0.45, 0.78, 1.0, 0.92), 3.5)
+		draw_arc(Vector2.ZERO, 21.0, facing.angle() - 1.15, facing.angle() + 1.15, 14, Color(0.46, 0.62, 0.80, 0.92), 3.5)
 	if _slash_visual_timer > 0.0:
 		var weapon: WeaponData = GameState.get_equipped_weapon()
 		var base_angle: float = facing.angle()
-		var radius: float = weapon.reach_px + (14.0 if _slash_is_skill else 0.0)
-		var arc_col: Color = Color(1.0, 0.85, 0.35, 0.95) if _slash_is_skill else weapon.slash_color
-		var width: float = 7.0 if _slash_is_skill else (5.5 if _combo_step == 3 else 4.0)
+		var radius: float = weapon.reach_px + (14.0 if (_slash_mode == &"skill" or _slash_mode == &"guard_counter") else 0.0)
+		var arc_col: Color = weapon.slash_color
+		if _slash_mode == &"guard_counter":
+			arc_col = Color(0.55, 0.78, 0.98, 0.96)
+		elif _slash_mode == &"skill":
+			arc_col = Color(0.92, 0.28, 0.32, 0.96)
+		elif _resin_timer > 0.0:
+			arc_col = Color(0.86, 0.20, 0.24, 0.95)
+		var width: float = 7.0 if (_slash_mode == &"skill" or _slash_mode == &"guard_counter") else (5.5 if _combo_step == 3 else 4.0)
 		draw_arc(Vector2.ZERO, radius, base_angle - 1.0, base_angle + 1.0, 16, arc_col, width)
 	if state == State.PARRY and _parry_active_timer > 0.0:
-		draw_arc(Vector2.ZERO, 22.0, facing.angle() - 1.1, facing.angle() + 1.1, 12, Color(1.0, 0.92, 0.45, 0.95), 3.0)
+		draw_arc(Vector2.ZERO, 22.0, facing.angle() - 1.1, facing.angle() + 1.1, 12, Color(0.92, 0.88, 0.78, 0.95), 3.0)
 	if _parry_flash_timer > 0.0:
-		draw_circle(Vector2.ZERO, 28.0, Color(1.0, 0.95, 0.6, 0.45))
+		draw_circle(Vector2.ZERO, 28.0, Color(0.94, 0.90, 0.78, 0.45))

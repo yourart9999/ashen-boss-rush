@@ -11,6 +11,7 @@ func _ready() -> void:
 	_test_weapon_damage_and_riposte()
 	_test_weapon_reinforcement_and_shards()
 	_test_guard_bleed_and_respec()
+	_test_new_combat_and_flask_systems()
 	_test_boss_exp_and_pity_exp()
 	_test_boss_loot_and_first_clear()
 
@@ -103,6 +104,29 @@ func _test_guard_bleed_and_respec() -> void:
 		CombatMath.calc_total_spent_level_exp(3) == CombatMath.calc_exp_for_next_level(1) + CombatMath.calc_exp_for_next_level(2),
 		"Respec refunds exact sum of prior level-up EXP"
 	)
+
+
+func _test_new_combat_and_flask_systems() -> void:
+	_check(CombatMath.calc_max_flasks(0) == 3, "Flask level 0 gives 3 flasks")
+	_check(CombatMath.calc_max_flasks(3) == 6, "Flask level 3 gives max 6 flasks")
+	_check(CombatMath.calc_max_flasks(99) == 6, "Flask level clamps at MAX_FLASK_LEVEL (6 flasks)")
+
+	var sword := WeaponData.new()
+	sword.base_damage = 30
+	sword.heavy_multiplier = 1.75
+	sword.str_scaling = 1.0
+	sword.dex_scaling = 1.0
+
+	var base_dmg: int = CombatMath.calc_weapon_damage(sword, 4, 4, false, false, 1, false, 0, false, false, false, false, 1.0)
+	var v2_dmg: int = CombatMath.calc_weapon_damage(sword, 4, 4, false, false, 1, false, 0, false, true, false, false, 1.0)
+	var counter_dmg: int = CombatMath.calc_weapon_damage(sword, 4, 4, false, false, 1, false, 0, false, false, true, false, 1.0)
+	var guard_counter_dmg: int = CombatMath.calc_weapon_damage(sword, 4, 4, false, false, 1, false, 0, false, false, false, true, 1.0)
+	var resin_fury_dmg: int = CombatMath.calc_weapon_damage(sword, 4, 4, false, false, 1, false, 0, false, false, false, false, 1.22 * 1.30)
+
+	_check(v2_dmg > base_dmg, "V2.0 Awakened weapon deals +20% more damage")
+	_check(counter_dmg > v2_dmg, "Perfect Dodge Counter Strike (1.6x) exceeds normal V2.0 hit")
+	_check(guard_counter_dmg > counter_dmg, "Guard Counter (1.9x) deals higher damage than 1.6x Counter Strike")
+	_check(resin_fury_dmg > base_dmg, "Blood Resin + Crimson Fury buff multiplier increases damage")
 
 
 func _test_boss_exp_and_pity_exp() -> void:

@@ -17,6 +17,10 @@ extends Resource
 @export var has_phase_2: bool = false
 @export var signature_move: StringName = &"double_slash"
 @export var arena_tint: Color = Color(1.0, 1.0, 1.0, 1.0)
+@export var phase2_arena_tint: Color = Color(1.18, 0.62, 0.68, 1.0)
+@export var hardcore_condition_id: StringName = &"parry_2"
+@export var hardcore_condition_desc: String = "แพร์รี่สำเร็จอย่างน้อย 2 ครั้งในศึกเดียว"
+@export var weakness_note: String = "แพ้จังหวะแพร์รี่ต่อเนื่อง"
 @export var guaranteed_first_weapon: StringName = &""
 ## Array of Dictionaries: [{"weapon_id": &"id", "weight": 40.0}, ...]
 @export var drop_table: Array[Dictionary] = []

@@ -12,6 +12,7 @@ signal projectile_requested(spawn_pos: Vector2, vel: Vector2, dmg: int, parryabl
 signal hazard_requested(spawn_pos: Vector2, radius: float, tick_damage: int)
 signal aoe_impacted(world_pos: Vector2, radius: float)
 signal blink_performed(from_pos: Vector2, to_pos: Vector2)
+signal phase_shift_shockwave(world_pos: Vector2)
 signal attack_resolved(outcome: StringName, parryable: bool)
 signal died
 
@@ -21,6 +22,7 @@ enum State {
 	ATTACK,
 	RECOVER,
 	STAGGERED,
+	PHASE_SHIFT,
 	DEAD,
 }
 
@@ -49,6 +51,7 @@ var bleed_gauge: float = 0.0
 var phase: int = 1
 
 var _state_timer: float = 0.0
+var _posture_decay_delay: float = 0.0
 var _attack_dir: Vector2 = Vector2.LEFT
 var _pattern: AttackPattern = AttackPattern.SLASH
 var _attack_parryable: bool = true
@@ -74,6 +77,7 @@ func configure(data: BossData, player: Node2D) -> void:
 	bleed_gauge = 0.0
 	phase = 1
 	_chain_remaining = 0
+	_posture_decay_delay = 0.0
 
 	# Bigger bosses have proportionally larger hurtboxes so they are much easier to hit cleanly!
 	hit_radius = CombatMath.calc_boss_hurtbox_radius(data.sprite_size)
@@ -111,11 +115,19 @@ func get_hp_damage_ratio() -> float:
 	return clampf(float(max_hp - hp) / float(max_hp), 0.0, 1.0)
 
 
+func take_knife_hit(damage: int, posture_damage: float) -> void:
+	if state == State.DEAD or state == State.PHASE_SHIFT:
+		return
+	_posture_decay_delay = 3.5
+	take_player_hit(damage, posture_damage, false, 0.0)
+
+
 func take_player_hit(damage: int, posture_damage: float, was_riposte: bool, bleed_buildup: float = 0.0) -> void:
-	if state == State.DEAD:
+	if state == State.DEAD or state == State.PHASE_SHIFT:
 		return
 	hp = maxi(hp - damage, 0)
 	_hit_flash_timer = 0.12
+	_posture_decay_delay = maxf(_posture_decay_delay, 2.2)
 	hp_changed.emit(hp, max_hp)
 	damage_taken.emit(damage, was_riposte, global_position + Vector2(0, -hit_radius - 6.0))
 
@@ -149,12 +161,19 @@ func take_player_hit(damage: int, posture_damage: float, was_riposte: bool, blee
 
 	if boss_data != null and boss_data.has_phase_2 and phase == 1 and hp <= int(float(max_hp) * 0.5):
 		phase = 2
+		state = State.PHASE_SHIFT
+		_chain_remaining = 0
+		_state_timer = 0.85
+		velocity = Vector2.ZERO
 		phase_changed.emit(phase)
+		phase_shift_shockwave.emit(global_position)
+		queue_redraw()
 
 
 func add_posture_damage(amount: float) -> void:
-	if state == State.DEAD or state == State.STAGGERED:
+	if state == State.DEAD or state == State.STAGGERED or state == State.PHASE_SHIFT:
 		return
+	_posture_decay_delay = maxf(_posture_decay_delay, 2.5)
 	posture = minf(posture + amount, max_posture)
 	posture_changed.emit(posture, max_posture)
 	if posture >= max_posture:
@@ -173,6 +192,8 @@ func _physics_process(delta: float) -> void:
 	if _hit_flash_timer > 0.0:
 		_hit_flash_timer = maxf(_hit_flash_timer - delta, 0.0)
 		_sprite.modulate = Color(1.0, 0.45, 0.45)
+	elif state == State.PHASE_SHIFT:
+		_sprite.modulate = Color(1.0, 0.35, 0.42)
 	elif state == State.STAGGERED:
 		_sprite.modulate = Color(1.0, 0.88, 0.38)
 	elif phase == 2:
@@ -180,13 +201,21 @@ func _physics_process(delta: float) -> void:
 	else:
 		_sprite.modulate = Color.WHITE
 
-	if state == State.CHASE and posture > 0.0:
+	if _posture_decay_delay > 0.0:
+		_posture_decay_delay = maxf(_posture_decay_delay - delta, 0.0)
+	elif state == State.CHASE and posture > 0.0:
 		posture = maxf(posture - 5.0 * delta, 0.0)
 		posture_changed.emit(posture, max_posture)
 	if bleed_gauge > 0.0:
 		bleed_gauge = maxf(bleed_gauge - 4.0 * delta, 0.0)
 
 	match state:
+		State.PHASE_SHIFT:
+			_state_timer -= delta
+			velocity = Vector2.ZERO
+			queue_redraw()
+			if _state_timer <= 0.0:
+				state = State.CHASE
 		State.CHASE:
 			_process_chase()
 		State.TELEGRAPH:
@@ -444,6 +473,8 @@ func _boss_state_tag() -> String:
 			return "RECOVER"
 		State.STAGGERED:
 			return "STAGGERED -> RIPOSTE!"
+		State.PHASE_SHIFT:
+			return "PHASE 2 ROAR!"
 		State.DEAD:
 			return "DEAD"
 	return "IDLE"
@@ -465,9 +496,9 @@ func _draw() -> void:
 		elif state == State.STAGGERED:
 			fill_col = Color(0.85, 0.72, 0.22, 0.80)
 		draw_rect(box, fill_col, true)
-		draw_rect(box, Color(1.0, 0.82, 0.45, 0.9), false, 2.0)
+		draw_rect(box, Color(0.86, 0.82, 0.74, 0.9), false, 2.0)
 		draw_string(font, Vector2(-half + 4.0, -4.0), "%s" % boss_data.display_name, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color.WHITE)
-		draw_string(font, Vector2(-half + 4.0, 10.0), "[SPRITE %dx%d]" % [boss_data.sprite_size, boss_data.sprite_size], HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.86, 0.55))
+		draw_string(font, Vector2(-half + 4.0, 10.0), "[SPRITE %dx%d]" % [boss_data.sprite_size, boss_data.sprite_size], HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.92, 0.84, 0.74))
 
 	if GameState.is_placeholder_labels_enabled():
 		draw_rect(box, Color(0.75, 0.24, 0.28, 0.55), false, 1.0)
@@ -482,8 +513,15 @@ func _draw() -> void:
 		draw_rect(Rect2(-bw * 0.5, half + 4.0, fill_w, 4.0), Color(0.95, 0.16, 0.25, 0.95), true)
 
 	if is_locked_on:
-		draw_arc(Vector2.ZERO, 7.0, 0.0, TAU, 16, Color(1.0, 0.92, 0.45, 0.9), 1.5)
-		draw_circle(Vector2.ZERO, 2.0, Color(1.0, 0.95, 0.75, 0.95))
+		draw_arc(Vector2.ZERO, 7.0, 0.0, TAU, 16, Color(0.92, 0.88, 0.78, 0.9), 1.5)
+		draw_circle(Vector2.ZERO, 2.0, Color(0.95, 0.92, 0.86, 0.95))
+
+	if state == State.PHASE_SHIFT:
+		var t: float = clampf(1.0 - (_state_timer / 0.85), 0.0, 1.0)
+		var wave_r: float = lerpf(hit_radius, hit_radius + 115.0, t)
+		draw_arc(Vector2.ZERO, wave_r, 0.0, TAU, 36, Color(0.86, 0.18, 0.24, 1.0 - t), 4.0)
+		draw_arc(Vector2.ZERO, wave_r * 0.72, 0.0, TAU, 28, Color(0.92, 0.88, 0.82, (1.0 - t) * 0.7), 2.0)
+		return
 
 	var reach: float = boss_data.attack_range * (1.28 if _pattern == AttackPattern.AOE_SLAM else 1.12)
 	if state == State.TELEGRAPH:

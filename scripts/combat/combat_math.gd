@@ -8,6 +8,8 @@ const BASE_STAMINA: float = 80.0
 const STAMINA_PER_END: float = 10.0
 const MAX_WEAPON_UPGRADE: int = 10
 const MAX_NG_PLUS: int = 7
+const BASE_FLASKS: int = 3
+const MAX_FLASK_LEVEL: int = 3
 
 
 static func calc_max_hp(vit: int) -> int:
@@ -16,6 +18,10 @@ static func calc_max_hp(vit: int) -> int:
 
 static func calc_max_stamina(endurance: int) -> float:
 	return BASE_STAMINA + float(maxi(endurance - 1, 0)) * STAMINA_PER_END
+
+
+static func calc_max_flasks(flask_level: int) -> int:
+	return BASE_FLASKS + clampi(flask_level, 0, MAX_FLASK_LEVEL)
 
 
 static func calc_boss_hurtbox_radius(sprite_size: int) -> float:
@@ -36,21 +42,32 @@ static func calc_weapon_damage(
 	combo_step: int = 1,
 	is_skill: bool = false,
 	upgrade_level: int = 0,
-	allow_uncapped_upgrade: bool = false
+	allow_uncapped_upgrade: bool = false,
+	is_v2_awakened: bool = false,
+	is_counter_strike: bool = false,
+	is_guard_counter: bool = false,
+	buff_mult: float = 1.0
 ) -> int:
 	var str_bonus: float = float(maxi(strength - 1, 0)) * 2.2 * weapon.str_scaling
 	var dex_bonus: float = float(maxi(dexterity - 1, 0)) * 2.0 * weapon.dex_scaling
 	var clamped_up: int = maxi(upgrade_level, 0) if allow_uncapped_upgrade else clampi(upgrade_level, 0, MAX_WEAPON_UPGRADE)
 	var upgrade_mult: float = 1.0 + float(clamped_up) * 0.12
 	var raw: float = (float(weapon.base_damage) + str_bonus + dex_bonus) * upgrade_mult
+	if is_v2_awakened:
+		raw *= 1.20
 	if is_skill:
 		raw *= weapon.skill_multiplier
+	elif is_guard_counter:
+		raw *= 1.90
 	elif is_heavy:
 		raw *= weapon.heavy_multiplier
 	elif combo_step >= 3:
 		raw *= 1.35
+	if is_counter_strike:
+		raw *= 1.60
 	if is_riposte:
 		raw *= 2.4 + float(maxi(dexterity - 1, 0)) * 0.04
+	raw *= maxf(buff_mult, 1.0)
 	return maxi(int(roundf(raw)), 1)
 
 

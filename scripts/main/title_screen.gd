@@ -14,6 +14,7 @@ var _confirm_reset: bool = false
 
 
 func _ready() -> void:
+	AudioManager.play_bgm(&"hub")
 	UITheme.style_panel(_status_panel, UITheme.STEEL_BORDER, Color(0.06, 0.055, 0.068, 0.90))
 	UITheme.style_crimson_button(_btn_continue)
 	UITheme.style_ice_button(_btn_settings)
@@ -38,7 +39,8 @@ func _refresh_ui() -> void:
 	if GameState.has_save_file():
 		_btn_continue.visible = true
 		var gm_txt: String = " | [GM]" if GameState.gm_mode else ""
-		_status_label.text = "เซฟปัจจุบัน: LV %d | EXP: %d | Shards: %d%s" % [
+		_status_label.text = "[%s]  LV %d | EXP: %d | Shards: %d%s" % [
+			GameState.equipped_title,
 			GameState.level,
 			GameState.exp_points,
 			GameState.upgrade_shards,

@@ -13,7 +13,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 grow_horizontal = 2
 grow_vertical = 2
-color = Color(0.03, 0.03, 0.05, 0.78)
+color = Color(0.02, 0.02, 0.03, 0.82)
 
 [node name="CenterPanel" type="PanelContainer" parent="."]
 unique_name_in_owner = true
@@ -22,75 +22,108 @@ anchor_left = 0.5
 anchor_top = 0.5
 anchor_right = 0.5
 anchor_bottom = 0.5
-offset_left = -215.0
-offset_top = -156.0
-offset_right = 215.0
-offset_bottom = 156.0
+offset_left = -245.0
+offset_top = -162.0
+offset_right = 245.0
+offset_bottom = 162.0
 grow_horizontal = 2
 grow_vertical = 2
 
 [node name="Margin" type="MarginContainer" parent="CenterPanel"]
 layout_mode = 2
-theme_override_constants/margin_left = 14
-theme_override_constants/margin_top = 10
-theme_override_constants/margin_right = 14
-theme_override_constants/margin_bottom = 10
+theme_override_constants/margin_left = 12
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 12
+theme_override_constants/margin_bottom = 8
 
-[node name="VBox" type="VBoxContainer" parent="CenterPanel/Margin"]
+[node name="OuterVBox" type="VBoxContainer" parent="CenterPanel/Margin"]
 layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Title" type="Label" parent="CenterPanel/Margin/OuterVBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.89, 0.86, 0.80, 1)
+theme_override_font_sizes/font_size = 13
+horizontal_alignment = 1
+text = "† ตั้งค่าเกม & ปุ่มควบคุม (SETTINGS) †"
+
+[node name="Scroll" type="ScrollContainer" parent="CenterPanel/Margin/OuterVBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="VBox" type="VBoxContainer" parent="CenterPanel/Margin/OuterVBox/Scroll"]
+layout_mode = 2
+size_flags_horizontal = 3
 theme_override_constants/separation = 5
 
-[node name="Title" type="Label" parent="CenterPanel/Margin/VBox"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.84, 0.80, 0.74, 1)
-theme_override_font_sizes/font_size = 14
-horizontal_alignment = 1
-text = "† ตั้งค่าเกม (SETTINGS) †"
-
-[node name="VolumeRow" type="HBoxContainer" parent="CenterPanel/Margin/VBox"]
+[node name="BgmRow" type="HBoxContainer" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
 layout_mode = 2
 
-[node name="VolumeLabel" type="Label" parent="CenterPanel/Margin/VBox/VolumeRow"]
+[node name="BgmLabel" type="Label" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox/BgmRow"]
+custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
-text = "ระดับเสียง SFX:"
+text = "เพลง BGM:"
 
-[node name="VolumeSlider" type="HSlider" parent="CenterPanel/Margin/VBox/VolumeRow"]
+[node name="BgmSlider" type="HSlider" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox/BgmRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+max_value = 100.0
+value = 60.0
+
+[node name="BgmValue" type="Label" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox/BgmRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(38, 0)
+layout_mode = 2
+horizontal_alignment = 2
+text = "60%"
+
+[node name="VolumeRow" type="HBoxContainer" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
+layout_mode = 2
+
+[node name="VolumeLabel" type="Label" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox/VolumeRow"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+text = "เสียง SFX:"
+
+[node name="VolumeSlider" type="HSlider" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox/VolumeRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 max_value = 100.0
 value = 85.0
 
-[node name="VolumeValue" type="Label" parent="CenterPanel/Margin/VBox/VolumeRow"]
+[node name="VolumeValue" type="Label" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox/VolumeRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(40, 0)
+custom_minimum_size = Vector2(38, 0)
 layout_mode = 2
 horizontal_alignment = 2
 text = "85%"
 
-[node name="BtnShake" type="Button" parent="CenterPanel/Margin/VBox"]
+[node name="BtnShake" type="Button" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "สั่นหน้าจอ: เปิด"
 
-[node name="BtnHaptics" type="Button" parent="CenterPanel/Margin/VBox"]
+[node name="BtnHaptics" type="Button" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "สั่นมือถือ (Haptics): เปิด"
 
-[node name="BtnMobileMode" type="Button" parent="CenterPanel/Margin/VBox"]
+[node name="BtnMobileMode" type="Button" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "ปุ่มสัมผัสมือถือ: อัตโนมัติ"
 
-[node name="ScaleRow" type="HBoxContainer" parent="CenterPanel/Margin/VBox"]
+[node name="ScaleRow" type="HBoxContainer" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
 layout_mode = 2
 
-[node name="ScaleLabel" type="Label" parent="CenterPanel/Margin/VBox/ScaleRow"]
+[node name="ScaleLabel" type="Label" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox/ScaleRow"]
+custom_minimum_size = Vector2(96, 0)
 layout_mode = 2
 text = "ขนาดปุ่มมือถือ:"
 
-[node name="ScaleSlider" type="HSlider" parent="CenterPanel/Margin/VBox/ScaleRow"]
+[node name="ScaleSlider" type="HSlider" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox/ScaleRow"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
@@ -98,29 +131,82 @@ min_value = 75.0
 max_value = 135.0
 value = 100.0
 
-[node name="ScaleValue" type="Label" parent="CenterPanel/Margin/VBox/ScaleRow"]
+[node name="ScaleValue" type="Label" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox/ScaleRow"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(40, 0)
+custom_minimum_size = Vector2(38, 0)
 layout_mode = 2
 horizontal_alignment = 2
 text = "100%"
 
-[node name="BtnParryAssist" type="Button" parent="CenterPanel/Margin/VBox"]
+[node name="OpacityRow" type="HBoxContainer" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
+layout_mode = 2
+
+[node name="OpacityLabel" type="Label" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox/OpacityRow"]
+custom_minimum_size = Vector2(96, 0)
+layout_mode = 2
+text = "ความเข้มปุ่มมือถือ:"
+
+[node name="OpacitySlider" type="HSlider" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox/OpacityRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+min_value = 35.0
+max_value = 100.0
+value = 78.0
+
+[node name="OpacityValue" type="Label" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox/OpacityRow"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(38, 0)
+layout_mode = 2
+horizontal_alignment = 2
+text = "78%"
+
+[node name="TouchLayoutRow" type="HBoxContainer" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="BtnEditTouch" type="Button" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox/TouchLayoutRow"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+text = "ลากจัดตำแหน่งปุ่มมือถือ (ในสนาม)"
+
+[node name="BtnResetTouch" type="Button" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox/TouchLayoutRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "รีเซ็ตปุ่มมือถือ"
+
+[node name="BtnParryAssist" type="Button" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "ช่วงเวลาแพร์รี่: มาตรฐาน Souls"
 
-[node name="BtnLockOn" type="Button" parent="CenterPanel/Margin/VBox"]
+[node name="BtnLockOn" type="Button" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "ล็อกเป้าบอสอัตโนมัติ: เปิด"
 
-[node name="BtnPlaceholders" type="Button" parent="CenterPanel/Margin/VBox"]
+[node name="BtnPlaceholders" type="Button" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "ป้าย Placeholder: เปิด"
 
-[node name="BtnClose" type="Button" parent="CenterPanel/Margin/VBox"]
+[node name="KeysTitle" type="Label" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.78, 0.22, 0.26, 1)
+text = "† ตั้งค่าปุ่มคีย์บอร์ด PC (คลิกแล้วกดปุ่มใหม่)"
+
+[node name="KeybindsBox" type="VBoxContainer" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 3
+
+[node name="BtnResetKeys" type="Button" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "คืนค่าปุ่มคีย์บอร์ดเริ่มต้น"
+
+[node name="BtnClose" type="Button" parent="CenterPanel/Margin/OuterVBox"]
 unique_name_in_owner = true
 layout_mode = 2
 text = "ปิด (Close)"
