@@ -14,8 +14,9 @@ func _ready() -> void:
 	_test_new_combat_and_flask_systems()
 	_test_boss_exp_and_pity_exp()
 	_test_boss_loot_and_first_clear()
+	_test_world_and_narrative_catalogs()
 
-	print("Ashen Boss Rush tests: %d passed, %d failed" % [_passed, _failed])
+	print("Ashen Crown RPG tests: %d passed, %d failed" % [_passed, _failed])
 	get_tree().quit(1 if _failed > 0 else 0)
 
 
@@ -187,3 +188,28 @@ func _test_boss_loot_and_first_clear() -> void:
 		repeat_drop == &"moonlit_katana" or repeat_drop == &"bloodmoon_greatsword",
 		"Repeat clear rolls valid weapon from drop table"
 	)
+
+
+func _test_world_and_narrative_catalogs() -> void:
+	_check(WorldCatalog.ZONE_ORDER.size() == 6, "WorldCatalog contains all 6 interconnected zones")
+	_check(WorldCatalog.get_all_bonfires().size() >= 10, "WorldCatalog defines bonfires across all 6 zones")
+	for zid: StringName in WorldCatalog.ZONE_ORDER:
+		var z: Dictionary = WorldCatalog.get_zone(zid)
+		_check(z.get("id", &"") == zid, "Zone %s id matches" % String(zid))
+		var spawns: Dictionary = z.get("spawns", {})
+		_check(spawns.has(&"default"), "Zone %s has default spawn" % String(zid))
+		for pt: Dictionary in z.get("portals", []):
+			var tz: StringName = pt["target_zone"]
+			var ts: StringName = pt["target_spawn"]
+			var target_zone: Dictionary = WorldCatalog.get_zone(tz)
+			_check((target_zone.get("spawns", {}) as Dictionary).has(ts), "Portal %s -> %s:%s valid" % [String(zid), String(tz), String(ts)])
+		for lt: Dictionary in z.get("lore_tablets", []):
+			_check(NarrativeData.LORE_TABLETS.has(lt["id"]), "Lore tablet %s exists in NarrativeData" % String(lt["id"]))
+
+	_check(NarrativeData.LORE_TABLETS.size() == 10, "NarrativeData contains all 10 Lore Tablets")
+	_check(NarrativeData.KEY_ITEMS.size() == 7, "NarrativeData contains all 7 Key Items")
+	_check(NarrativeData.ENDINGS.size() == 3, "NarrativeData contains all 3 Story Endings")
+	for npc_id: StringName in [&"npc_seraphina", &"npc_bork", &"npc_kael", &"npc_malakor"]:
+		var dlg: Dictionary = NarrativeData.get_npc_dialogue(npc_id)
+		_check(not (dlg.get("lines", []) as Array).is_empty(), "NPC %s dialogue has lines" % String(npc_id))
+

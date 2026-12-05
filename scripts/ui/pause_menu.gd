@@ -53,6 +53,9 @@ func toggle_pause() -> void:
 
 func pause_game() -> void:
 	_sync_gm_button()
+	var in_world: bool = get_tree().current_scene != null and get_tree().current_scene.name == "WorldExplorer"
+	_btn_retry.text = "กลับไปเกิดที่กองไฟล่าสุด (Return to Bonfire)" if in_world else "เริ่มสู้ใหม่ (Retry)"
+	_btn_hub.text = "กลับหน้าเมนูหลัก (Title Screen)" if in_world else "กลับกองไฟ (Hub Camp)"
 	visible = true
 	get_tree().paused = true
 

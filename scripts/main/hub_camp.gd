@@ -57,7 +57,9 @@ func _ready() -> void:
 	_btn_ng_plus.pressed.connect(func() -> void: GameState.cycle_ng_plus())
 	_btn_toggle_heroic.pressed.connect(_on_toggle_heroic_pressed)
 	_btn_settings.pressed.connect(func() -> void: _settings_menu.open_menu())
-	_btn_title.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/main/title_screen.tscn"))
+	_btn_title.text = "กลับสู่โลก RPG"
+	UITheme.style_crimson_button(_btn_title)
+	_btn_title.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/world/world_explorer.tscn"))
 	_refresh_ui()
 
 
@@ -304,8 +306,12 @@ func _refresh_weapons() -> void:
 			row.add_child(forge5)
 		else:
 			var forge_btn := Button.new()
-			if up_lv >= CombatMath.MAX_WEAPON_UPGRADE:
-				forge_btn.text = "MAX"
+			var max_up: int = GameState.get_max_allowed_weapon_upgrade()
+			if not GameState.is_blacksmith_unlocked():
+				forge_btn.text = "ช่วยบอร์ก(Z1)"
+				forge_btn.disabled = true
+			elif up_lv >= max_up:
+				forge_btn.text = "MAX(+%d)" % max_up
 				forge_btn.disabled = true
 			else:
 				var sc: int = CombatMath.calc_weapon_upgrade_shard_cost(up_lv)

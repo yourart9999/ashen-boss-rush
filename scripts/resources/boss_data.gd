@@ -21,6 +21,9 @@ extends Resource
 @export var hardcore_condition_id: StringName = &"parry_2"
 @export var hardcore_condition_desc: String = "แพร์รี่สำเร็จอย่างน้อย 2 ครั้งในศึกเดียว"
 @export var weakness_note: String = "แพ้จังหวะแพร์รี่ต่อเนื่อง"
+@export var lore_text: String = ""
+@export var crown_shard_id: StringName = &""
+@export var is_optional_miniboss: bool = false
 @export var guaranteed_first_weapon: StringName = &""
 ## Array of Dictionaries: [{"weapon_id": &"id", "weight": 40.0}, ...]
 @export var drop_table: Array[Dictionary] = []

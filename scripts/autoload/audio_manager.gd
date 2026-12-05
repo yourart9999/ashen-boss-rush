@@ -82,14 +82,32 @@ func _build_sfx_bank() -> void:
 	_register_sfx(&"phase_roar", "sfx_boss_roar.wav", _synth_sweep(130.0, 48.0, 0.42, true))
 	_register_sfx(&"victory", "sfx_victory.wav", _synth_clang(523.25, 783.99, 0.45))
 	_register_sfx(&"achievement", "sfx_achievement.wav", _synth_clang(587.33, 880.0, 0.38))
+	_register_sfx(&"bonfire", "sfx_bonfire.wav", _synth_sweep(260.0, 620.0, 0.48, true))
+	_register_sfx(&"chest", "sfx_chest.wav", _synth_clang(392.0, 587.33, 0.32))
+	_register_sfx(&"gate_open", "sfx_gate_open.wav", _synth_sweep(150.0, 62.0, 0.45, true))
+	_register_sfx(&"dialogue", "sfx_dialogue.wav", _synth_clang(520.0, 660.0, 0.05))
+	_register_sfx(&"fog_enter", "sfx_fog_enter.wav", _synth_sweep(180.0, 340.0, 0.50, true))
+	_register_sfx(&"bloodstain", "sfx_bloodstain.wav", _synth_clang(440.0, 880.0, 0.36))
+	_register_sfx(&"illusory_wall", "sfx_illusory_wall.wav", _synth_sweep(640.0, 180.0, 0.35, true))
 
 
 func _build_bgm_bank() -> void:
-	# Dark medieval D-minor organ drone & arpeggio loops
+	# Dark medieval D-minor / Phrygian cathedral drones & haunting plucked leads
 	var hub_notes: Array[float] = [146.83, 174.61, 220.00, 174.61, 130.81, 164.81, 220.00, 164.81]
+	var bastion_notes: Array[float] = [146.83, 130.81, 164.81, 146.83, 110.00, 130.81, 174.61, 130.81]
+	var mire_notes: Array[float] = [130.81, 155.56, 196.00, 155.56, 116.54, 146.83, 174.61, 130.81]
+	var caldera_notes: Array[float] = [146.83, 155.56, 185.00, 155.56, 146.83, 116.54, 110.00, 130.81]
+	var catacombs_notes: Array[float] = [110.00, 116.54, 146.83, 116.54, 98.00, 110.00, 130.81, 98.00]
+	var cathedral_notes: Array[float] = [146.83, 220.00, 207.65, 174.61, 164.81, 220.00, 233.08, 174.61]
 	var boss1_notes: Array[float] = [146.83, 146.83, 174.61, 155.56, 146.83, 130.81, 110.00, 130.81]
 	var boss2_notes: Array[float] = [146.83, 220.00, 233.08, 174.61, 146.83, 207.65, 196.00, 130.81]
-	_register_bgm(&"hub", "bgm_hub.ogg", _synth_medieval_loop(hub_notes, 73.42, 0.65, false))
+	_register_bgm(&"hub", "bgm_hub.ogg", _synth_medieval_loop(hub_notes, 73.42, 0.68, false))
+	_register_bgm(&"sanctuary", "bgm_sanctuary.ogg", _synth_medieval_loop(hub_notes, 73.42, 0.72, false))
+	_register_bgm(&"bastion", "bgm_bastion.ogg", _synth_medieval_loop(bastion_notes, 65.41, 0.56, false))
+	_register_bgm(&"mire", "bgm_mire.ogg", _synth_medieval_loop(mire_notes, 61.74, 0.62, false))
+	_register_bgm(&"caldera", "bgm_caldera.ogg", _synth_medieval_loop(caldera_notes, 73.42, 0.48, true))
+	_register_bgm(&"catacombs", "bgm_catacombs.ogg", _synth_medieval_loop(catacombs_notes, 55.00, 0.70, false))
+	_register_bgm(&"cathedral", "bgm_cathedral.ogg", _synth_medieval_loop(cathedral_notes, 73.42, 0.50, true))
 	_register_bgm(&"boss_p1", "bgm_boss.ogg", _synth_medieval_loop(boss1_notes, 73.42, 0.34, true))
 	_register_bgm(&"boss_p2", "bgm_boss_p2.ogg", _synth_medieval_loop(boss2_notes, 73.42, 0.26, true))
 

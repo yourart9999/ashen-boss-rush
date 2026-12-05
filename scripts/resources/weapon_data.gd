@@ -27,6 +27,7 @@ enum Rarity {
 @export var skill_posture_mult: float = 2.2
 @export var skill_cooldown: float = 4.5
 @export var bleed_buildup: float = 0.0
+@export var lore_text: String = ""
 
 
 func rarity_label() -> String:

@@ -1,5 +1,7 @@
 extends Node
-## Global progression: Dual Loadout, Hardcore Kill V2.0, Flask Upgrade & Physick, Consumables, Bestiary Records, Achievements & Titles, NG+0..7, GM Mode, and JSON Save/Load.
+## Global progression & Dark Souls/Elden Ring RPG World State:
+## 6 Interconnected Zones, Bonfires, Fast Travel, Bloodstain, Chests, Shortcuts, Quests, Lore, 3 Endings,
+## Dual Weapons, Hardcore V2.0, Flasks/Physick, Talismans, Achievements/Titles, NG+0..7, GM Mode, JSON Save/Load.
 
 signal state_changed
 signal achievement_unlocked(ach_name: String, reward_shards: int)
@@ -38,6 +40,30 @@ var secondary_weapon_id: StringName = &""
 var unlocked_talismans: Array[StringName] = [&"parry_crest", &"wind_charm", &"titan_shield"]
 var equipped_talismans: Array[StringName] = [&"parry_crest"]
 
+# RPG World Exploration & Narrative State
+var current_zone_id: StringName = &"zone_0_sanctuary"
+var pending_spawn_point: StringName = &"default"
+var last_bonfire_zone_id: StringName = &"zone_0_sanctuary"
+var last_bonfire_id: StringName = &"bonfire_sanctuary"
+var discovered_zones: Array[StringName] = [&"zone_0_sanctuary"]
+var lit_bonfires: Array[StringName] = [&"bonfire_sanctuary"]
+var opened_chests: Array[StringName] = []
+var opened_shortcuts: Array[StringName] = []
+var collected_lore: Array[StringName] = []
+var key_items: Array[StringName] = []
+var crown_shards: Array[StringName] = []
+var story_flags: Dictionary[StringName, bool] = {}
+var unlocked_endings: Array[StringName] = []
+var seen_prologue: bool = false
+var total_deaths: int = 0
+var playtime_sec: float = 0.0
+
+# Souls-like Bloodstain (dropped unspent EXP on death)
+var bloodstain_active: bool = false
+var bloodstain_zone_id: StringName = &""
+var bloodstain_pos: Vector2 = Vector2.ZERO
+var bloodstain_exp: int = 0
+
 # Bestiary & Records
 var defeated_bosses: Dictionary[StringName, int] = {}
 var boss_best_times: Dictionary[StringName, float] = {}
@@ -47,7 +73,7 @@ var boss_attempts: Dictionary[StringName, int] = {}
 
 # Achievements & Titles
 var unlocked_achievements: Array[StringName] = []
-var equipped_title: String = "นักล่าไร้นาม"
+var equipped_title: String = "ร่างเถ้าไร้ชื่อ"
 
 var selected_boss_id: StringName = &"iron_warden"
 var heroic_mode: bool = false
@@ -57,7 +83,7 @@ var gm_god_mode: bool = false
 var ng_plus_level: int = 0
 var max_unlocked_ng_plus: int = 0
 
-# Boss Rush (Gauntlet) run state (ephemeral)
+# Boss Rush (Gauntlet / Memory of Battle) ephemeral state
 var gauntlet_active: bool = false
 var gauntlet_index: int = 0
 var gauntlet_elapsed_sec: float = 0.0
@@ -69,6 +95,7 @@ var last_battle_summary: Dictionary = {}
 var _weapons: Dictionary[StringName, WeaponData] = {}
 var _bosses: Dictionary[StringName, BossData] = {}
 var _boss_order: Array[StringName] = []
+var _crown_boss_order: Array[StringName] = []
 var _talismans: Dictionary[StringName, TalismanData] = {}
 var _talisman_order: Array[StringName] = []
 var _achievements: Array[Dictionary] = []
@@ -79,6 +106,10 @@ func _ready() -> void:
 	_rng.randomize()
 	_build_catalogs()
 	load_game()
+
+
+func _process(delta: float) -> void:
+	playtime_sec += delta
 
 
 func has_save_file() -> bool:
@@ -95,6 +126,20 @@ func is_placeholder_labels_enabled() -> bool:
 
 func is_immortal() -> bool:
 	return training_mode or (gm_mode and gm_god_mode)
+
+
+func is_blacksmith_unlocked() -> bool:
+	return gm_mode or get_story_flag(&"bork_rescued")
+
+
+func get_max_allowed_weapon_upgrade() -> int:
+	if gm_mode:
+		return 999
+	if get_story_flag(&"bork_ember_given"):
+		return CombatMath.MAX_WEAPON_UPGRADE
+	if get_story_flag(&"bork_rescued"):
+		return 5
+	return 0
 
 
 func set_gm_mode(enabled: bool) -> void:
@@ -136,6 +181,217 @@ func unlock_all_for_gm() -> void:
 	state_changed.emit()
 
 
+# --- World / Narrative Helpers ---
+
+func get_story_flag(flag_id: StringName) -> bool:
+	return bool(story_flags.get(flag_id, false))
+
+
+func set_story_flag(flag_id: StringName, val: bool = true) -> void:
+	story_flags[flag_id] = val
+	save_game()
+	state_changed.emit()
+
+
+func has_key_item(item_id: StringName) -> bool:
+	return key_items.has(item_id)
+
+
+func grant_key_item(item_id: StringName) -> bool:
+	if key_items.has(item_id):
+		return false
+	key_items.append(item_id)
+	save_game()
+	state_changed.emit()
+	return true
+
+
+func mark_zone_discovered(zone_id: StringName) -> void:
+	if not discovered_zones.has(zone_id):
+		discovered_zones.append(zone_id)
+		if zone_id == &"zone_secret_catacombs":
+			unlock_achievement(&"catacombs_explorer")
+		save_game()
+		state_changed.emit()
+
+
+func light_bonfire(bonfire_id: StringName, zone_id: StringName) -> bool:
+	var newly_lit: bool = false
+	if not lit_bonfires.has(bonfire_id):
+		lit_bonfires.append(bonfire_id)
+		newly_lit = true
+	last_bonfire_id = bonfire_id
+	last_bonfire_zone_id = zone_id
+	mark_zone_discovered(zone_id)
+	save_game()
+	state_changed.emit()
+	return newly_lit
+
+
+func set_active_bonfire(bonfire_id: StringName, zone_id: StringName) -> void:
+	last_bonfire_id = bonfire_id
+	last_bonfire_zone_id = zone_id
+	save_game()
+
+
+func mark_chest_opened(chest_id: StringName) -> void:
+	if not opened_chests.has(chest_id):
+		opened_chests.append(chest_id)
+		save_game()
+		state_changed.emit()
+
+
+func unlock_shortcut(shortcut_id: StringName) -> bool:
+	if opened_shortcuts.has(shortcut_id):
+		return false
+	opened_shortcuts.append(shortcut_id)
+	unlock_achievement(&"shortcut_seeker")
+	save_game()
+	state_changed.emit()
+	return true
+
+
+func discover_lore(lore_id: StringName) -> bool:
+	if collected_lore.has(lore_id):
+		return false
+	collected_lore.append(lore_id)
+	save_game()
+	state_changed.emit()
+	return true
+
+
+func grant_world_enemy_exp(amount: int, bonus_shards: int = 0) -> void:
+	var bonuses: Dictionary = get_talisman_bonuses()
+	var ng_mult: float = 1.0 + float(ng_plus_level) * 0.45
+	var final_exp: int = maxi(int(roundf(float(amount) * float(bonuses["exp_bonus_mult"]) * ng_mult)), 1)
+	exp_points += final_exp
+	upgrade_shards += maxi(bonus_shards, 0)
+	save_game()
+	state_changed.emit()
+
+
+func drop_bloodstain(zone_id: StringName, world_pos: Vector2) -> int:
+	total_deaths += 1
+	if not SettingsManager.bloodstain_drop_enabled or gm_mode or training_mode or exp_points <= 0:
+		save_game()
+		return 0
+	var lost: int = exp_points
+	exp_points = 0
+	bloodstain_active = true
+	bloodstain_zone_id = zone_id
+	bloodstain_pos = world_pos
+	bloodstain_exp = lost
+	save_game()
+	state_changed.emit()
+	return lost
+
+
+func reclaim_bloodstain() -> int:
+	if not bloodstain_active:
+		return 0
+	var recovered: int = bloodstain_exp
+	exp_points += recovered
+	bloodstain_active = false
+	bloodstain_zone_id = &""
+	bloodstain_pos = Vector2.ZERO
+	bloodstain_exp = 0
+	save_game()
+	state_changed.emit()
+	return recovered
+
+
+func get_available_endings() -> Array[StringName]:
+	var list: Array[StringName] = [&"ending_a"]
+	if get_story_flag(&"bloodmoon_pact") or has_key_item(&"bloodmoon_sigil"):
+		list.append(&"ending_b")
+	if has_key_item(&"pale_severance"):
+		list.append(&"ending_c")
+	return list
+
+
+func complete_ending(ending_id: StringName) -> void:
+	if not unlocked_endings.has(ending_id):
+		unlocked_endings.append(ending_id)
+	var ed: Dictionary = NarrativeData.ENDINGS.get(ending_id, {})
+	if ed.has("achievement"):
+		unlock_achievement(ed["achievement"] as StringName)
+	if max_unlocked_ng_plus < CombatMath.MAX_NG_PLUS:
+		max_unlocked_ng_plus = maxi(max_unlocked_ng_plus, ng_plus_level + 1)
+	save_game()
+	state_changed.emit()
+
+
+func start_new_game_plus_world() -> void:
+	ng_plus_level = mini(ng_plus_level + 1, CombatMath.MAX_NG_PLUS)
+	max_unlocked_ng_plus = maxi(max_unlocked_ng_plus, ng_plus_level)
+	# Reset world progression for fresh NG+ journey while preserving character build, weapons, lore & achievements!
+	current_zone_id = &"zone_0_sanctuary"
+	pending_spawn_point = &"default"
+	last_bonfire_zone_id = &"zone_0_sanctuary"
+	last_bonfire_id = &"bonfire_sanctuary"
+	discovered_zones = [&"zone_0_sanctuary"]
+	lit_bonfires = [&"bonfire_sanctuary"]
+	opened_chests.clear()
+	opened_shortcuts.clear()
+	key_items.clear()
+	crown_shards.clear()
+	story_flags.clear()
+	bloodstain_active = false
+	bloodstain_exp = 0
+	defeated_bosses.clear()
+	save_game()
+	state_changed.emit()
+
+
+func handle_dialogue_action(action_id: StringName) -> String:
+	match action_id:
+		&"rescue_bork":
+			set_story_flag(&"bork_rescued", true)
+			unlock_achievement(&"blacksmith_rescued")
+			return "ช่วยช่างเหล็ก บอร์ก สำเร็จ! ปลดล็อกโรงตีเหล็กที่กองไฟ (+1..+5)"
+		&"give_bork_ember":
+			set_story_flag(&"bork_ember_given", true)
+			upgrade_shards += 5
+			save_game()
+			state_changed.emit()
+			return "มอบถ่านอสูรให้บอร์กแล้ว! ปลดล็อกตีบวกถึง +10 & รับ +5 Shards"
+		&"kael_met_bastion":
+			set_story_flag(&"kael_met_bastion", true)
+			return "อัปเดตบันทึกเควสต์: เซอร์ คาเอล"
+		&"kael_met_mire":
+			set_story_flag(&"kael_met_mire", true)
+			return "อัปเดตเควสต์: สำรวจสุสานใต้ดินทางตะวันตกของป่าหมอก"
+		&"kael_shared_truth":
+			set_story_flag(&"kael_shared_truth", true)
+			return "เซอร์ คาเอล มุ่งหน้าไปรอที่หน้ามหาวิหารจันทราเลือด (Zone 4)"
+		&"grant_kael_oath":
+			grant_key_item(&"kael_oath")
+			set_story_flag(&"kael_oath_given", true)
+			return "ได้รับ 'แหวนสัตย์ปฏิญาณของเซอร์ คาเอล' — นำไปคุยกับเซราฟีนาที่วิหารเถ้า!"
+		&"grant_pale_severance":
+			grant_key_item(&"pale_severance")
+			return "ได้รับ 'มีดตัดพันธสัญญา' — ปลดล็อกเส้นทาง True Ending (Ending C)!"
+		&"accept_bloodmoon_pact":
+			set_story_flag(&"bloodmoon_pact", true)
+			grant_key_item(&"bloodmoon_sigil")
+			resin_count += 3
+			save_game()
+			state_changed.emit()
+			return "รับ 'ตราพันธสัญญาจันทราเลือด' (+3 Resin) — ปลดล็อก Ending B!"
+		&"malakor_gift_resin":
+			if resin_count < 2:
+				resin_count += 2
+				save_game()
+				state_changed.emit()
+				return "มาลากอร์มอบ +2 หินเคลือบเลือด (Blood Resin)"
+			return "เจ้ายังมีหินเคลือบเลือดเพียงพอแล้ว..."
+		&"lore_hint_crowns":
+			return "เศษมงกุฎทั้ง 4 อยู่ที่ Iron Warden, Abyssal Hound, Ashen Dragon และ Crimson Seraph"
+	return ""
+
+
+# --- Catalog Getters ---
+
 func get_weapon(weapon_id: StringName) -> WeaponData:
 	return _weapons.get(weapon_id, _weapons[&"rusty_shortsword"])
 
@@ -170,6 +426,13 @@ func get_selected_boss() -> BossData:
 func get_all_bosses() -> Array[BossData]:
 	var result: Array[BossData] = []
 	for id: StringName in _boss_order:
+		result.append(_bosses[id])
+	return result
+
+
+func get_crown_bosses() -> Array[BossData]:
+	var result: Array[BossData] = []
+	for id: StringName in _crown_boss_order:
 		result.append(_bosses[id])
 	return result
 
@@ -304,11 +567,11 @@ func get_talisman_bonuses() -> Dictionary:
 	return b
 
 
-func unlock_talisman(talisman_id: StringName) -> bool:
+func unlock_talisman(talisman_id: StringName, free_grant: bool = false) -> bool:
 	if not _talismans.has(talisman_id) or unlocked_talismans.has(talisman_id):
 		return false
 	var t: TalismanData = _talismans[talisman_id]
-	if not gm_mode:
+	if not gm_mode and not free_grant:
 		if upgrade_shards < t.unlock_shards:
 			return false
 		upgrade_shards -= t.unlock_shards
@@ -327,6 +590,18 @@ func toggle_equip_talisman(talisman_id: StringName) -> bool:
 		if equipped_talismans.size() >= MAX_EQUIPPED_TALISMANS:
 			equipped_talismans.pop_front()
 		equipped_talismans.append(talisman_id)
+	save_game()
+	state_changed.emit()
+	return true
+
+
+func grant_weapon(weapon_id: StringName) -> bool:
+	if not _weapons.has(weapon_id) or owned_weapons.has(weapon_id):
+		return false
+	owned_weapons.append(weapon_id)
+	weapon_upgrades[weapon_id] = 0
+	if secondary_weapon_id == &"":
+		secondary_weapon_id = weapon_id
 	save_game()
 	state_changed.emit()
 	return true
@@ -353,18 +628,18 @@ func start_gauntlet() -> void:
 	gauntlet_active = true
 	gauntlet_index = 0
 	gauntlet_elapsed_sec = 0.0
-	selected_boss_id = _boss_order[0]
+	selected_boss_id = _crown_boss_order[0]
 
 
 func has_next_gauntlet_boss() -> bool:
-	return gauntlet_active and (gauntlet_index + 1) < _boss_order.size()
+	return gauntlet_active and (gauntlet_index + 1) < _crown_boss_order.size()
 
 
 func advance_gauntlet() -> bool:
 	if not has_next_gauntlet_boss():
 		return false
 	gauntlet_index += 1
-	selected_boss_id = _boss_order[gauntlet_index]
+	selected_boss_id = _crown_boss_order[gauntlet_index]
 	return true
 
 
@@ -413,7 +688,8 @@ func upgrade_weapon(weapon_id: StringName, amount: int = 1) -> bool:
 		save_game()
 		state_changed.emit()
 		return true
-	if cur_lv >= CombatMath.MAX_WEAPON_UPGRADE:
+	var max_allowed: int = get_max_allowed_weapon_upgrade()
+	if cur_lv >= max_allowed:
 		return false
 	var shard_cost: int = CombatMath.calc_weapon_upgrade_shard_cost(cur_lv)
 	var exp_cost: int = CombatMath.calc_weapon_upgrade_exp_cost(cur_lv)
@@ -539,9 +815,22 @@ func record_boss_victory(
 		unlock_achievement(&"untouchable")
 
 	var gained_tear: bool = false
-	if is_first_clear:
+	if is_first_clear and not boss.is_optional_miniboss:
 		ashen_tears += 1
 		gained_tear = true
+
+	var gained_crown: bool = false
+	if boss.crown_shard_id != &"" and not crown_shards.has(boss.crown_shard_id):
+		crown_shards.append(boss.crown_shard_id)
+		gained_crown = true
+
+	# Boss story key drops
+	var granted_key_name: String = ""
+	if boss.id == &"abyssal_hound" and grant_key_item(&"blood_cathedral_seal"):
+		granted_key_name = "ตราผนึกจันทราโลหิต (เปิดมหาวิหาร Zone 4)"
+	elif boss.id == &"hollow_executioner" and grant_key_item(&"eclipse_relic"):
+		granted_key_name = "เศษศิลาสุริยุปราคา (ความจริงสู่ Ending C)"
+		unlock_achievement(&"executioner_slain")
 
 	var hardcore_met: bool = check_hardcore_condition(boss, telemetry)
 	var awakened_now: bool = false
@@ -590,7 +879,6 @@ func record_boss_victory(
 	var gauntlet_bonus_exp: int = 0
 	var unlocked_new_ng: bool = false
 
-	# Achievements
 	unlock_achievement(&"first_blood")
 	if boss.id == &"ashen_dragon":
 		unlock_achievement(&"dragon_slayer")
@@ -629,6 +917,8 @@ func record_boss_victory(
 		"gained_exp": gained_exp,
 		"gained_shards": gained_shards,
 		"gained_tear": gained_tear,
+		"gained_crown": gained_crown,
+		"granted_key_name": granted_key_name,
 		"hardcore_met": hardcore_met,
 		"awakened_now": awakened_now,
 		"awakened_weapon_id": boss.guaranteed_first_weapon,
@@ -684,13 +974,33 @@ func reset_save_data() -> void:
 	secondary_weapon_id = &""
 	unlocked_talismans = [&"parry_crest", &"wind_charm", &"titan_shield"]
 	equipped_talismans = [&"parry_crest"]
+	current_zone_id = &"zone_0_sanctuary"
+	pending_spawn_point = &"default"
+	last_bonfire_zone_id = &"zone_0_sanctuary"
+	last_bonfire_id = &"bonfire_sanctuary"
+	discovered_zones = [&"zone_0_sanctuary"]
+	lit_bonfires = [&"bonfire_sanctuary"]
+	opened_chests.clear()
+	opened_shortcuts.clear()
+	collected_lore.clear()
+	key_items.clear()
+	crown_shards.clear()
+	story_flags.clear()
+	unlocked_endings.clear()
+	seen_prologue = false
+	total_deaths = 0
+	playtime_sec = 0.0
+	bloodstain_active = false
+	bloodstain_zone_id = &""
+	bloodstain_pos = Vector2.ZERO
+	bloodstain_exp = 0
 	defeated_bosses.clear()
 	boss_best_times.clear()
 	boss_no_hit_clears.clear()
 	boss_hardcore_clears.clear()
 	boss_attempts.clear()
 	unlocked_achievements.clear()
-	equipped_title = "นักล่าไร้นาม"
+	equipped_title = "ร่างเถ้าไร้ชื่อ"
 	selected_boss_id = &"iron_warden"
 	heroic_mode = false
 	training_mode = false
@@ -732,6 +1042,25 @@ func save_game() -> void:
 		"secondary_weapon_id": String(secondary_weapon_id),
 		"unlocked_talismans": unlocked_talismans.map(func(t: StringName) -> String: return String(t)),
 		"equipped_talismans": equipped_talismans.map(func(t: StringName) -> String: return String(t)),
+		"current_zone_id": String(current_zone_id),
+		"last_bonfire_zone_id": String(last_bonfire_zone_id),
+		"last_bonfire_id": String(last_bonfire_id),
+		"discovered_zones": discovered_zones.map(func(z: StringName) -> String: return String(z)),
+		"lit_bonfires": lit_bonfires.map(func(b: StringName) -> String: return String(b)),
+		"opened_chests": opened_chests.map(func(c: StringName) -> String: return String(c)),
+		"opened_shortcuts": opened_shortcuts.map(func(s: StringName) -> String: return String(s)),
+		"collected_lore": collected_lore.map(func(l: StringName) -> String: return String(l)),
+		"key_items": key_items.map(func(k: StringName) -> String: return String(k)),
+		"crown_shards": crown_shards.map(func(cs: StringName) -> String: return String(cs)),
+		"story_flags": {},
+		"unlocked_endings": unlocked_endings.map(func(e: StringName) -> String: return String(e)),
+		"seen_prologue": seen_prologue,
+		"total_deaths": total_deaths,
+		"playtime_sec": playtime_sec,
+		"bloodstain_active": bloodstain_active,
+		"bloodstain_zone_id": String(bloodstain_zone_id),
+		"bloodstain_pos": [bloodstain_pos.x, bloodstain_pos.y],
+		"bloodstain_exp": bloodstain_exp,
 		"defeated_bosses": {},
 		"boss_best_times": {},
 		"boss_no_hit_clears": {},
@@ -750,6 +1079,8 @@ func save_game() -> void:
 		payload["weapon_upgrades"][String(wk)] = weapon_upgrades[wk]
 	for ak: StringName in awakened_weapons.keys():
 		payload["awakened_weapons"][String(ak)] = awakened_weapons[ak]
+	for fk: StringName in story_flags.keys():
+		payload["story_flags"][String(fk)] = story_flags[fk]
 	for k: StringName in defeated_bosses.keys():
 		payload["defeated_bosses"][String(k)] = defeated_bosses[k]
 	for tk: StringName in boss_best_times.keys():
@@ -791,7 +1122,33 @@ func load_game() -> void:
 	ng_plus_level = clampi(int(data.get("ng_plus_level", 0)), 0, max_unlocked_ng_plus)
 	gm_mode = bool(data.get("gm_mode", false))
 	gm_god_mode = bool(data.get("gm_god_mode", false))
-	equipped_title = str(data.get("equipped_title", "นักล่าไร้นาม"))
+	equipped_title = str(data.get("equipped_title", "ร่างเถ้าไร้ชื่อ"))
+
+	current_zone_id = StringName(str(data.get("current_zone_id", "zone_0_sanctuary")))
+	last_bonfire_zone_id = StringName(str(data.get("last_bonfire_zone_id", "zone_0_sanctuary")))
+	last_bonfire_id = StringName(str(data.get("last_bonfire_id", "bonfire_sanctuary")))
+	seen_prologue = bool(data.get("seen_prologue", false))
+	total_deaths = maxi(int(data.get("total_deaths", 0)), 0)
+	playtime_sec = maxf(float(data.get("playtime_sec", 0.0)), 0.0)
+	bloodstain_active = bool(data.get("bloodstain_active", false))
+	bloodstain_zone_id = StringName(str(data.get("bloodstain_zone_id", "")))
+	bloodstain_exp = maxi(int(data.get("bloodstain_exp", 0)), 0)
+	var bpos: Variant = data.get("bloodstain_pos", [0.0, 0.0])
+	if bpos is Array and (bpos as Array).size() == 2:
+		bloodstain_pos = Vector2(float(bpos[0]), float(bpos[1]))
+
+	_load_stringname_array(discovered_zones, data.get("discovered_zones", ["zone_0_sanctuary"]), &"zone_0_sanctuary")
+	_load_stringname_array(lit_bonfires, data.get("lit_bonfires", ["bonfire_sanctuary"]), &"bonfire_sanctuary")
+	_load_stringname_array(opened_chests, data.get("opened_chests", []))
+	_load_stringname_array(opened_shortcuts, data.get("opened_shortcuts", []))
+	_load_stringname_array(collected_lore, data.get("collected_lore", []))
+	_load_stringname_array(key_items, data.get("key_items", []))
+	_load_stringname_array(crown_shards, data.get("crown_shards", []))
+	_load_stringname_array(unlocked_endings, data.get("unlocked_endings", []))
+
+	story_flags.clear()
+	for fk: Variant in (data.get("story_flags", {}) as Dictionary).keys():
+		story_flags[StringName(str(fk))] = bool(data["story_flags"][fk])
 
 	var saved_stats: Dictionary = data.get("stats", {})
 	for key: StringName in stats.keys():
@@ -866,36 +1223,92 @@ func load_game() -> void:
 			unlocked_achievements.append(aid)
 
 
-func _build_catalogs() -> void:
-	_register_weapon(&"rusty_shortsword", "Rusty Shortsword", WeaponData.Rarity.COMMON, 20, 1.65, 16.0, 13.0, 0.9, 0.9, 32.0, 0.22, Color(0.86, 0.90, 0.96, 0.9), "Guard Break", 0.0)
-	_register_weapon(&"wardens_halberd", "Warden's Halberd", WeaponData.Rarity.UNCOMMON, 32, 1.85, 26.0, 18.0, 1.4, 0.5, 44.0, 0.28, Color(0.55, 0.92, 0.68, 0.9), "Whirlwind Sweep", 0.0)
-	_register_weapon(&"moonlit_katana", "Moonlit Katana", WeaponData.Rarity.RARE, 44, 1.75, 22.0, 12.0, 0.6, 1.7, 38.0, 0.19, Color(0.48, 0.78, 1.0, 0.95), "Moonlit Dash", 22.0)
-	_register_weapon(&"ashen_greataxe", "Ashen Dragon Greataxe", WeaponData.Rarity.EPIC, 58, 1.95, 34.0, 20.0, 1.8, 0.7, 48.0, 0.29, Color(0.82, 0.48, 1.0, 0.95), "Dragon Slam", 0.0)
-	_register_weapon(&"bloodmoon_greatsword", "Bloodmoon Greatsword", WeaponData.Rarity.LEGENDARY, 72, 2.05, 42.0, 22.0, 2.0, 1.1, 52.0, 0.30, Color(1.0, 0.32, 0.38, 0.95), "Bloodmoon Cleave", 28.0)
+func _load_stringname_array(target: Array[StringName], raw: Variant, must_include: StringName = &"") -> void:
+	target.clear()
+	if raw is Array:
+		for v: Variant in raw:
+			var sn := StringName(str(v))
+			if sn != &"" and not target.has(sn):
+				target.append(sn)
+	if must_include != &"" and not target.has(must_include):
+		target.append(must_include)
 
-	_register_talisman(&"parry_crest", "ตราเหล็กแพร์รี่", "แพร์รี่กว้างขึ้น +0.04s & ทำลาย Posture +25%", 0, 0.04, 1.25, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0, 0)
-	_register_talisman(&"wind_charm", "เครื่องรางสายลม", "หลบเสีย Stamina -25% & รีเจน Stamina +25%", 0, 0.0, 1.0, 0.75, 1.25, 0.0, 1.0, 0.0, 1.0, 0, 0)
-	_register_talisman(&"titan_shield", "ตรามหาโล่", "กันโล่ลดดาเมจเป็น 85% & เสีย Stamina กัน -30%", 0, 0.0, 1.0, 1.0, 1.0, 0.15, 0.70, 0.0, 1.0, 0, 0)
-	_register_talisman(&"crimson_fang", "เขี้ยวโลหิต (Bleed)", "ทุกการตีสะสมเลือดออก +20 (ครบ 100 ระเบิด 11% HP บอส!)", 2, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 20.0, 1.0, 0, 0)
-	_register_talisman(&"greedy_eye", "ดวงตาโลภะ", "EXP บอส +25% & โบนัส LCK +4 สุ่มของแรร์", 3, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.25, 4, 0)
-	_register_talisman(&"vampiric_ring", "แหวนดูดวิญญาณ", "ฟื้นเลือด +14 HP ทุกครั้งที่ Perfect Parry หรือ Riposte", 4, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0, 14)
+
+func _build_catalogs() -> void:
+	_register_weapon(
+		&"rusty_shortsword", "Rusty Shortsword", WeaponData.Rarity.COMMON, 20, 1.65, 16.0, 13.0, 0.9, 0.9, 32.0, 0.22,
+		Color(0.86, 0.90, 0.96, 0.9), "Guard Break", 0.0,
+		"ดาบสั้นเหล็กผุที่ตกอยู่ในหลุมศพของร่างเถ้า แม้คมจะทื่อแต่ยังคงแบกรับคำสาบานแห่งวาเอลอร์"
+	)
+	_register_weapon(
+		&"wardens_halberd", "Warden's Halberd", WeaponData.Rarity.UNCOMMON, 32, 1.85, 26.0, 18.0, 1.4, 0.5, 44.0, 0.28,
+		Color(0.55, 0.92, 0.68, 0.9), "Whirlwind Sweep", 0.0,
+		"ง้าวเหล็กของแม่ทัพ Iron Warden เคยใช้เฝ้าประตูเมืองหลวงจนกระทั่งคืนจันทราเลือดพรากสติของเขาไป"
+	)
+	_register_weapon(
+		&"moonlit_katana", "Moonlit Katana", WeaponData.Rarity.RARE, 44, 1.75, 22.0, 12.0, 0.6, 1.7, 38.0, 0.19,
+		Color(0.48, 0.78, 1.0, 0.95), "Moonlit Dash", 22.0,
+		"ดาบโค้งตีจากแร่จันทร์ตกของนักล่าบึงหมอก ทุกการฟันแฝงคมเลือดที่กรีดลึกถึงวิญญาณ"
+	)
+	_register_weapon(
+		&"ashen_greataxe", "Ashen Dragon Greataxe", WeaponData.Rarity.EPIC, 58, 1.95, 34.0, 20.0, 1.8, 0.7, 48.0, 0.29,
+		Color(0.82, 0.48, 1.0, 0.95), "Dragon Slam", 0.0,
+		"ขวานยักษ์หลอมจากเกล็ดของมังกรเถ้า ความร้อนภายในคมขวานสามารถผ่าเกราะหินให้แตกเป็นเสี่ยง"
+	)
+	_register_weapon(
+		&"bloodmoon_greatsword", "Bloodmoon Greatsword", WeaponData.Rarity.LEGENDARY, 72, 2.05, 42.0, 22.0, 2.0, 1.1, 52.0, 0.30,
+		Color(1.0, 0.32, 0.38, 0.95), "Bloodmoon Cleave", 28.0,
+		"มหาดาบศักดิ์สิทธิ์ของมหาปุโรหิตที่อาบแสงสุริยุปราคาโลหิตจนแดงฉาน เพียงแกว่งเบาๆ ก็สั่นสะเทือนวิหาร"
+	)
+
+	_register_talisman(
+		&"parry_crest", "ตราเหล็กแพร์รี่", "แพร์รี่กว้างขึ้น +0.04s & ทำลาย Posture +25%", 0, 0.04, 1.25, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0, 0,
+		"ตราประจำตัวอัศวินดวลเดี่ยวแห่งวาเอลอร์ สลักคำสอนว่า 'คมเหล็กย่อมหักล้างคมเหล็ก'"
+	)
+	_register_talisman(
+		&"wind_charm", "เครื่องรางสายลม", "หลบเสีย Stamina -25% & รีเจน Stamina +25%", 0, 0.0, 1.0, 0.75, 1.25, 0.0, 1.0, 0.0, 1.0, 0, 0,
+		"ขนนกสีเทาจากยอดหอคอยวิหาร ช่วยให้ย่างก้าวเบาหวิวราวภูตหมอก"
+	)
+	_register_talisman(
+		&"titan_shield", "ตรามหาโล่", "กันโล่ลดดาเมจเป็น 85% & เสีย Stamina กัน -30%", 0, 0.0, 1.0, 1.0, 1.0, 0.15, 0.70, 0.0, 1.0, 0, 0,
+		"โล่จำลองของกองทหารป้อมเหล็กที่ยืนหยัดต้านคลื่นอสูรจนลมหายใจสุดท้าย"
+	)
+	_register_talisman(
+		&"crimson_fang", "เขี้ยวโลหิต (Bleed)", "ทุกการตีสะสมเลือดออก +20 (ครบ 100 ระเบิด 11% HP บอส!)", 2, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 20.0, 1.0, 0, 0,
+		"เขี้ยวของหมาป่าบึงหมอกที่ยังคงหยดเลือดสีเข้มแม้ออกจากร่างมานานนับศตวรรษ"
+	)
+	_register_talisman(
+		&"greedy_eye", "ดวงตาโลภะ", "EXP บอส/มอน +25% & โบนัส LCK +4 สุ่มของแรร์", 3, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.25, 4, 0,
+		"อัญมณีตาแมวที่พ่อค้านอกรีตพกติดตัว ดึงดูดทั้งวิญญาณเถ้าและสมบัติต้องคำสาป"
+	)
+	_register_talisman(
+		&"vampiric_ring", "แหวนดูดวิญญาณ", "ฟื้นเลือด +14 HP ทุกครั้งที่ Perfect Parry หรือ Riposte", 4, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 0.0, 1.0, 0, 14,
+		"แหวนต้องห้ามจากสุสานใต้ดิน ดูดซับพลังชีวิตจากศัตรูทันทีที่เปิดช่องโหว่"
+	)
 
 	_achievements = [
 		{"id": &"first_blood", "name": "หยดเลือดแรก", "desc": "ปราบบอสตัวแรกสำเร็จ", "title": "ผู้กล้าแห่งเถ้าถ่าน", "shards": 2},
+		{"id": &"blacksmith_rescued", "name": "ปลดโซ่ตรวนทั่งเหล็ก", "desc": "ช่วยช่างเหล็ก บอร์ก ออกจากกรงใน Zone 1", "title": "ผู้ปลดปล่อย", "shards": 2},
+		{"id": &"shortcut_seeker", "name": "ผู้เปิดเส้นทางลับ", "desc": "ปลดกลอนประตูทางลัดหรือทำลายกำแพงลวงตา", "title": "นักสำรวจเงามืด", "shards": 2},
+		{"id": &"catacombs_explorer", "name": "ผู้เยือนสุสานต้องห้าม", "desc": "ค้นพบดันเจี้ยนลับ สุสานใต้ดิน", "title": "ผู้ขุดคุ้ยความจริง", "shards": 3},
+		{"id": &"executioner_slain", "name": "ดับคมเพชฌฆาต", "desc": "โค่นมินิบอสลับ Hollow Executioner", "title": "ผู้พิพากษาใต้พิภพ", "shards": 4},
 		{"id": &"parry_master", "name": "ปรมาจารย์ปัดป้อง", "desc": "ทำ Perfect Parry ติดต่อกัน 5 ครั้ง", "title": "คมดาบไร้พ่าย", "shards": 3},
 		{"id": &"perfect_shadow", "name": "เงาเฉียดตาย", "desc": "ทำ Perfect Dodge แล้วฟัน Counter Strike สำเร็จ", "title": "ภูตสายลม", "shards": 2},
 		{"id": &"hardcore_hunter", "name": "นักล่าสายโหด (V2.0)", "desc": "ทำ Hardcore Kill ปลุกอาวุธ V2.0 สำเร็จ", "title": "นักล่าปลุกศาสตรา", "shards": 4},
 		{"id": &"untouchable", "name": "ไร้รอยขีดข่วน", "desc": "ชนะบอสโดยไม่โดนดาเมจเลย (No-Hit)", "title": "เงาไร้สัมผัส", "shards": 5},
 		{"id": &"dragon_slayer", "name": "ผู้พิชิตมังกรเถ้า", "desc": "โค่น Ashen Dragon ลงได้", "title": "ผู้สังหารมังกร", "shards": 4},
 		{"id": &"bloodmoon_conqueror", "name": "ผู้สยบจันทราเลือด", "desc": "โค่น Crimson Seraph ระดับ Superboss", "title": "ราชันย์จันทราเลือด", "shards": 6},
-		{"id": &"gauntlet_champion", "name": "เจ้าแห่ง Boss Rush", "desc": "พิชิต Boss Rush Gauntlet ครบ 4 ตัวรวด", "title": "ตำนานไร้พ่าย", "shards": 8},
+		{"id": &"gauntlet_champion", "name": "เจ้าแห่งความทรงจำ", "desc": "พิชิต Boss Rush Gauntlet ครบ 4 ตัวรวด", "title": "ตำนานไร้พ่าย", "shards": 8},
 		{"id": &"blacksmith_10", "name": "ช่างตีเหล็กในตำนาน", "desc": "ตีบวกอาวุธถึงระดับ +10", "title": "ช่างเหล็กทมิฬ", "shards": 3},
+		{"id": &"ending_pale_ash", "name": "ฉากจบ A: เชื้อไฟสีซีด", "desc": "จบเนื้อเรื่องเส้นทาง Age of Pale Ash", "title": "ผู้สืบทอดเปลวไฟ", "shards": 5},
+		{"id": &"ending_bloodmoon", "name": "ฉากจบ B: จักรพรรดิจันทรา", "desc": "จบเนื้อเรื่องเส้นทาง Lord of the Bloodmoon", "title": "จักรพรรดิจันทราโลหิต", "shards": 6},
+		{"id": &"ending_true_severance", "name": "ฉากจบ C: ผู้ทำลายสุริยุปราคา", "desc": "จบเนื้อเรื่องแท้จริง Sever the Eclipse", "title": "ผู้นำพารุ่งอรุณ", "shards": 10},
 	]
 
 	var warden := BossData.new()
 	warden.id = &"iron_warden"
 	warden.display_name = "Iron Warden"
-	warden.subtitle = "Tier 1 Mini-Boss (64×64 | Double Slash)"
+	warden.subtitle = "ผู้เฝ้าประตูเหล็ก (Zone 1 | 64×64 | Double Slash)"
 	warden.tier = 1
 	warden.sprite_size = 64
 	warden.sprite_path = "res://assets/sprites/bosses_64/iron_warden.png"
@@ -912,6 +1325,8 @@ func _build_catalogs() -> void:
 	warden.hardcore_condition_id = &"parry_2"
 	warden.hardcore_condition_desc = "แพร์รี่สำเร็จอย่างน้อย 2 ครั้ง (ปลุก Warden's Halberd V2.0)"
 	warden.weakness_note = "ท่า Double Slash แพร์รี่สวนได้ทั้ง 2 จังหวะ"
+	warden.lore_text = "อดีตแม่ทัพผู้ซื่อสัตย์แห่งป้อมปราการเหล็กผุ หลังกลืนเศษมงกุฎชิ้นแรก เขาปิดตายสะพานและสังหารทุกคนที่คิดจะผ่าน"
+	warden.crown_shard_id = &"iron_crown"
 	warden.guaranteed_first_weapon = &"wardens_halberd"
 	warden.drop_table = [
 		{"weapon_id": &"wardens_halberd", "weight": 65.0},
@@ -919,11 +1334,12 @@ func _build_catalogs() -> void:
 	]
 	_bosses[warden.id] = warden
 	_boss_order.append(warden.id)
+	_crown_boss_order.append(warden.id)
 
 	var hound := BossData.new()
 	hound.id = &"abyssal_hound"
 	hound.display_name = "Abyssal Hound"
-	hound.subtitle = "Tier 2 Main Boss (96×96 | Chain Pounce)"
+	hound.subtitle = "อสูรบึงหมอก (Zone 2 | 96×96 | Chain Pounce)"
 	hound.tier = 2
 	hound.sprite_size = 96
 	hound.sprite_path = ""
@@ -940,6 +1356,8 @@ func _build_catalogs() -> void:
 	hound.hardcore_condition_id = &"no_flask"
 	hound.hardcore_condition_desc = "ชนะโดยไม่ดื่มขวดยา (ปลุก Moonlit Katana V2.0)"
 	hound.weakness_note = "แพ้ Guard Counter หลังกันท่าพุ่ง + แพ้สถานะ Bleed"
+	hound.lore_text = "สุนัขล่าเนื้อแห่งราชวงศ์ที่กลายพันธุ์ใต้หมอกพิษ เศษมงกุฎชิ้นที่สองฝังแน่นกลางกะโหลกและเปลี่ยนมันเป็นนักล่าอมตะ"
+	hound.crown_shard_id = &"mire_crown"
 	hound.guaranteed_first_weapon = &"moonlit_katana"
 	hound.drop_table = [
 		{"weapon_id": &"moonlit_katana", "weight": 65.0},
@@ -947,11 +1365,43 @@ func _build_catalogs() -> void:
 	]
 	_bosses[hound.id] = hound
 	_boss_order.append(hound.id)
+	_crown_boss_order.append(hound.id)
+
+	var executioner := BossData.new()
+	executioner.id = &"hollow_executioner"
+	executioner.display_name = "Hollow Executioner"
+	executioner.subtitle = "มินิบอสลับสุสานใต้ดิน (Secret | 96×96 | Double Slash)"
+	executioner.tier = 2
+	executioner.sprite_size = 96
+	executioner.sprite_path = ""
+	executioner.max_hp = 520
+	executioner.max_posture = 125.0
+	executioner.base_exp = 9500
+	executioner.attack_damage = 34
+	executioner.move_speed = 74.0
+	executioner.attack_range = 60.0
+	executioner.has_phase_2 = true
+	executioner.signature_move = &"double_slash"
+	executioner.arena_tint = Color(0.72, 0.74, 0.88, 1.0)
+	executioner.phase2_arena_tint = Color(0.95, 0.56, 0.64, 1.0)
+	executioner.hardcore_condition_id = &"parry_2"
+	executioner.hardcore_condition_desc = "แพร์รี่สำเร็จอย่างน้อย 2 ครั้ง"
+	executioner.weakness_note = "เฝ้า 'เศษศิลาสุริยุปราคา' ไว้ในสุสานใต้ดิน — แพ้การแพร์รี่และมีดปาขัดจังหวะ"
+	executioner.lore_text = "เพชฌฆาตไร้หน้าที่ถูกวิหารจองจำไว้ใต้สุสาน เพื่อมิให้ผู้ใดล่วงรู้ความจริงเบื้องหลังเปลวไฟสีซีด"
+	executioner.crown_shard_id = &""
+	executioner.is_optional_miniboss = true
+	executioner.guaranteed_first_weapon = &"moonlit_katana"
+	executioner.drop_table = [
+		{"weapon_id": &"moonlit_katana", "weight": 50.0},
+		{"weapon_id": &"ashen_greataxe", "weight": 50.0},
+	]
+	_bosses[executioner.id] = executioner
+	_boss_order.append(executioner.id)
 
 	var dragon := BossData.new()
 	dragon.id = &"ashen_dragon"
 	dragon.display_name = "Ashen Dragon"
-	dragon.subtitle = "Tier 3 Brutal Boss 2 เฟส (128×128 | Fire Zone)"
+	dragon.subtitle = "มังกรผู้กลืนมงกุฎ (Zone 3 | 128×128 | Fire Zone)"
 	dragon.tier = 3
 	dragon.sprite_size = 128
 	dragon.sprite_path = ""
@@ -968,6 +1418,8 @@ func _build_catalogs() -> void:
 	dragon.hardcore_condition_id = &"perfect_dodge_2"
 	dragon.hardcore_condition_desc = "ติด Perfect Dodge อย่างน้อย 2 ครั้ง (ปลุก Greataxe V2.0)"
 	dragon.weakness_note = "ตัวใหญ่ตีโดนง่าย แต่ต้องคอยหลบออกจากบ่อไฟ Phase 2"
+	dragon.lore_text = "มังกรโบราณแห่งเตาหลอมหลวงที่กลืนกินเศษมงกุฎชิ้นที่สามจนร่างกายลุกไหม้เป็นถ่านเพลิงชั่วนิรันดร์"
+	dragon.crown_shard_id = &"cinder_crown"
 	dragon.guaranteed_first_weapon = &"ashen_greataxe"
 	dragon.drop_table = [
 		{"weapon_id": &"ashen_greataxe", "weight": 70.0},
@@ -975,11 +1427,12 @@ func _build_catalogs() -> void:
 	]
 	_bosses[dragon.id] = dragon
 	_boss_order.append(dragon.id)
+	_crown_boss_order.append(dragon.id)
 
 	var seraph := BossData.new()
 	seraph.id = &"crimson_seraph"
 	seraph.display_name = "Crimson Seraph"
-	seraph.subtitle = "Tier 4 Superboss — ยากวัวตายควายล้ม (128×128 | Blink Cleave)"
+	seraph.subtitle = "ทูตสวรรค์วิปลาส (Zone 4 | 128×128 | Blink Cleave)"
 	seraph.tier = 4
 	seraph.sprite_size = 128
 	seraph.sprite_path = "res://assets/sprites/bosses_128/crimson_seraph.png"
@@ -996,6 +1449,8 @@ func _build_catalogs() -> void:
 	seraph.hardcore_condition_id = &"riposte_2"
 	seraph.hardcore_condition_desc = "สวน Riposte 2 ครั้ง หรือ No-Hit (ปลุก Bloodmoon V2.0)"
 	seraph.weakness_note = "วาร์ปมาด้านหลังพร้อมแสงวาบ — จับจังหวะแพร์รี่แล้วสวน Riposte!"
+	seraph.lore_text = "อดีตมหาปุโรหิตแห่งวาเอลอร์ ผู้ยอมสละความเป็นมนุษย์เพื่อเฝ้าเศษมงกุฎชิ้นสุดท้ายใต้จันทราโลหิต"
+	seraph.crown_shard_id = &"bloodmoon_crown"
 	seraph.guaranteed_first_weapon = &"bloodmoon_greatsword"
 	seraph.drop_table = [
 		{"weapon_id": &"ashen_greataxe", "weight": 45.0},
@@ -1003,6 +1458,7 @@ func _build_catalogs() -> void:
 	]
 	_bosses[seraph.id] = seraph
 	_boss_order.append(seraph.id)
+	_crown_boss_order.append(seraph.id)
 
 
 func _register_weapon(
@@ -1019,7 +1475,8 @@ func _register_weapon(
 	swing_dur: float,
 	color: Color,
 	skill_name: String = "Guard Break",
-	bleed: float = 0.0
+	bleed: float = 0.0,
+	lore: String = ""
 ) -> void:
 	var w := WeaponData.new()
 	w.id = id
@@ -1036,6 +1493,7 @@ func _register_weapon(
 	w.slash_color = color
 	w.skill_name = skill_name
 	w.bleed_buildup = bleed
+	w.lore_text = lore
 	_weapons[id] = w
 
 
@@ -1053,7 +1511,8 @@ func _register_talisman(
 	bleed_hit: float,
 	exp_mult: float,
 	lck_bonus: int,
-	lifesteal: int
+	lifesteal: int,
+	lore: String = ""
 ) -> void:
 	var t := TalismanData.new()
 	t.id = id
@@ -1070,5 +1529,6 @@ func _register_talisman(
 	t.exp_bonus_mult = exp_mult
 	t.luck_bonus = lck_bonus
 	t.lifesteal_on_parry_riposte = lifesteal
+	t.lore_text = lore
 	_talismans[id] = t
 	_talisman_order.append(id)

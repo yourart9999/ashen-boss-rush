@@ -5,6 +5,9 @@ extends CanvasLayer
 signal closed
 
 const ACTION_LABELS: Dictionary[StringName, String] = {
+	&"interact": "สำรวจ / คุย NPC / กองไฟ (Interact)",
+	&"open_map": "เปิดแผนที่โลก (World Map)",
+	&"open_codex": "เปิดเควสต์/ตำนาน (Codex)",
 	&"dodge": "กลิ้งหลบ (Dodge)",
 	&"parry": "แพร์รี่ (Parry)",
 	&"guard": "กันโล่ (Guard/Block)",
@@ -35,6 +38,7 @@ var _listening_action: StringName = &""
 @onready var _btn_reset_touch: Button = %BtnResetTouch
 @onready var _btn_parry_assist: Button = %BtnParryAssist
 @onready var _btn_lock_on: Button = %BtnLockOn
+@onready var _btn_bloodstain: Button = %BtnBloodstain
 @onready var _btn_placeholders: Button = %BtnPlaceholders
 @onready var _keybinds_box: VBoxContainer = %KeybindsBox
 @onready var _btn_reset_keys: Button = %BtnResetKeys
@@ -57,6 +61,7 @@ func _ready() -> void:
 	_btn_reset_touch.pressed.connect(func() -> void: SettingsManager.reset_touch_positions())
 	_btn_parry_assist.pressed.connect(func() -> void: SettingsManager.set_friendly_parry(not SettingsManager.friendly_parry_window))
 	_btn_lock_on.pressed.connect(func() -> void: SettingsManager.set_auto_lock_on(not SettingsManager.auto_lock_on))
+	_btn_bloodstain.pressed.connect(func() -> void: SettingsManager.set_bloodstain_drop(not SettingsManager.bloodstain_drop_enabled))
 	_btn_placeholders.pressed.connect(func() -> void: SettingsManager.set_placeholder_labels(not SettingsManager.show_placeholder_labels))
 	_btn_reset_keys.pressed.connect(func() -> void: SettingsManager.reset_all_keybinds())
 	_btn_close.pressed.connect(close_menu)
@@ -111,11 +116,13 @@ func _sync_ui() -> void:
 	_opacity_slider.set_value_no_signal(SettingsManager.mobile_opacity * 100.0)
 	_opacity_value.text = "%d%%" % int(roundf(SettingsManager.mobile_opacity * 100.0))
 	_btn_parry_assist.text = "ช่วงเวลาแพร์รี่ (Parry Window): %s" % ("กว้าง/เป็นมิตร" if SettingsManager.friendly_parry_window else "มาตรฐาน Souls")
-	_btn_lock_on.text = "ล็อกเป้าบอสอัตโนมัติ (Lock-On): %s" % ("เปิด" if SettingsManager.auto_lock_on else "ปิด")
+	_btn_lock_on.text = "ล็อกเป้าศัตรูอัตโนมัติ (Lock-On): %s" % ("เปิด" if SettingsManager.auto_lock_on else "ปิด")
+	_btn_bloodstain.text = "ตายแล้ว EXP ตก (Bloodstain): %s" % ("เปิด (Souls แท้)" if SettingsManager.bloodstain_drop_enabled else "ปิด (โหมดชิลล์)")
 	_btn_placeholders.text = "ป้าย Placeholder (กล่องขนาด/สถานะ): %s" % ("เปิด" if SettingsManager.show_placeholder_labels else "ปิด")
-	var in_arena: bool = get_tree().current_scene != null and get_tree().current_scene.name == "BossArena"
-	_btn_edit_touch.disabled = not in_arena
-	_btn_edit_touch.text = "ลากจัดตำแหน่งปุ่มมือถือ" if in_arena else "ลากปุ่มมือถือ (เปิดจาก Pause ในสนาม)"
+	var cur_name: String = get_tree().current_scene.name if get_tree().current_scene != null else ""
+	var in_play: bool = cur_name in ["BossArena", "WorldExplorer"]
+	_btn_edit_touch.disabled = not in_play
+	_btn_edit_touch.text = "ลากจัดตำแหน่งปุ่มมือถือ" if in_play else "ลากปุ่มมือถือ (เปิดจาก Pause ในเกม)"
 	_rebuild_keybinds()
 
 

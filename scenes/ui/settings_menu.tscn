@@ -186,6 +186,11 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "ล็อกเป้าบอสอัตโนมัติ: เปิด"
 
+[node name="BtnBloodstain" type="Button" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "ตายแล้ว EXP ตก (Bloodstain): เปิด (Souls แท้)"
+
 [node name="BtnPlaceholders" type="Button" parent="CenterPanel/Margin/OuterVBox/Scroll/VBox"]
 unique_name_in_owner = true
 layout_mode = 2

@@ -1,6 +1,6 @@
 class_name PlayerProjectile
 extends Node2D
-## Fast Throwing Knife projectile ([KNIFE 16x16] placeholder) that deals light damage & keeps Boss Posture from decaying.
+## Fast Throwing Knife projectile ([KNIFE 16x16] placeholder) that hits active Boss OR regular Enemies and prevents Posture decay.
 
 var velocity: Vector2 = Vector2.ZERO
 var damage: int = 14
@@ -16,12 +16,23 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 
-	if is_instance_valid(target_boss):
-		var boss_r: float = float(target_boss.get("hit_radius")) if target_boss.get("hit_radius") != null else 30.0
-		if global_position.distance_to(target_boss.global_position) <= boss_r + 8.0:
-			target_boss.call("take_knife_hit", damage, posture_damage)
-			queue_free()
-			return
+	if is_instance_valid(target_boss) and target_boss.visible:
+		var is_dormant: bool = bool(target_boss.get("dormant")) if target_boss.get("dormant") != null else false
+		if not is_dormant:
+			var boss_r: float = float(target_boss.get("hit_radius")) if target_boss.get("hit_radius") != null else 30.0
+			if global_position.distance_to(target_boss.global_position) <= boss_r + 8.0:
+				target_boss.call("take_knife_hit", damage, posture_damage)
+				queue_free()
+				return
+
+	for enemy: Node in get_tree().get_nodes_in_group(&"combat_enemies"):
+		if enemy is Node2D and is_instance_valid(enemy):
+			var e2d := enemy as Node2D
+			var er: float = float(e2d.get("hit_radius")) if e2d.get("hit_radius") != null else 22.0
+			if global_position.distance_to(e2d.global_position) <= er + 8.0:
+				e2d.call("take_knife_hit", damage, posture_damage)
+				queue_free()
+				return
 
 	queue_redraw()
 

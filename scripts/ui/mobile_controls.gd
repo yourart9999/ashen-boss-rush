@@ -33,6 +33,7 @@ var _joy_knob: Vector2 = Vector2(78.0, 286.0)
 @onready var _btn_swap: Button = %BtnSwap
 @onready var _btn_physick: Button = %BtnPhysick
 @onready var _btn_knife: Button = %BtnKnife
+@onready var _btn_use: Button = %BtnUse
 @onready var _btn_heal: Button = %BtnHeal
 @onready var _joy_pad: Control = %JoystickArea
 
@@ -53,6 +54,7 @@ func _ready() -> void:
 	UITheme.style_touch_button(_btn_swap, UITheme.SILVER)
 	UITheme.style_touch_button(_btn_physick, Color(0.76, 0.54, 0.36))
 	UITheme.style_touch_button(_btn_knife, UITheme.ICE_BLUE)
+	UITheme.style_touch_button(_btn_use, Color(0.95, 0.84, 0.48))
 	UITheme.style_touch_button(_btn_heal, Color(0.66, 0.78, 0.88))
 
 	for b: Button in _all_action_buttons():
@@ -74,6 +76,7 @@ func _ready() -> void:
 	_btn_swap.button_down.connect(func() -> void: _emit_if_not_editing(&"swap_weapon"))
 	_btn_physick.button_down.connect(func() -> void: _emit_if_not_editing(&"use_physick"))
 	_btn_knife.button_down.connect(func() -> void: _emit_if_not_editing(&"throw_knife"))
+	_btn_use.button_down.connect(func() -> void: _emit_if_not_editing(&"interact"))
 	_btn_heal.button_down.connect(func() -> void: _emit_if_not_editing(&"heal"))
 
 	_btn_edit_done.pressed.connect(exit_layout_edit_mode)
@@ -83,8 +86,17 @@ func _ready() -> void:
 	refresh_visibility()
 
 
+func set_interact_hint(hint: String) -> void:
+	if not is_instance_valid(_btn_use):
+		return
+	if hint == "":
+		_btn_use.modulate = Color(1.0, 1.0, 1.0, 0.45)
+	else:
+		_btn_use.modulate = Color(1.0, 0.96, 0.78, 1.0)
+
+
 func _all_action_buttons() -> Array[Button]:
-	return [_btn_attack, _btn_heavy, _btn_dodge, _btn_parry, _btn_block, _btn_skill, _btn_swap, _btn_physick, _btn_knife, _btn_heal]
+	return [_btn_attack, _btn_heavy, _btn_dodge, _btn_parry, _btn_block, _btn_skill, _btn_swap, _btn_physick, _btn_knife, _btn_use, _btn_heal]
 
 
 func _emit_if_not_editing(act: StringName) -> void:

@@ -360,7 +360,7 @@ func _update_gauntlet_label() -> void:
 		_gauntlet_label.visible = true
 		_gauntlet_label.text = "BOSS RUSH %d/%d | %.1f วิ%s" % [
 			GameState.gauntlet_index + 1,
-			GameState.get_all_bosses().size(),
+			GameState.get_crown_bosses().size(),
 			total_t,
 			gm_txt,
 		]

@@ -41,6 +41,8 @@ var boss_data: BossData
 var target_player: Node2D = null
 var hit_radius: float = 24.0
 var is_locked_on: bool = true
+var dormant: bool = false
+var arena_bounds: Rect2 = Rect2(-220.0, -120.0, 440.0, 240.0)
 
 var state: State = State.CHASE
 var max_hp: int = 260
@@ -185,8 +187,15 @@ func add_posture_damage(amount: float) -> void:
 		queue_redraw()
 
 
+func awaken() -> void:
+	dormant = false
+	queue_redraw()
+
+
 func _physics_process(delta: float) -> void:
-	if boss_data == null or state == State.DEAD:
+	if boss_data == null or state == State.DEAD or dormant:
+		if dormant and GameState.is_placeholder_labels_enabled():
+			queue_redraw()
 		return
 
 	if _hit_flash_timer > 0.0:
@@ -345,8 +354,8 @@ func _begin_telegraph(pat: AttackPattern, is_chain_followup: bool = false) -> vo
 		if offset_dir.length_squared() < 0.1:
 			offset_dir = Vector2.RIGHT
 		var target_pos: Vector2 = target_player.global_position + offset_dir * 42.0
-		target_pos.x = clampf(target_pos.x, -220.0, 220.0)
-		target_pos.y = clampf(target_pos.y, -120.0, 120.0)
+		target_pos.x = clampf(target_pos.x, arena_bounds.position.x, arena_bounds.position.x + arena_bounds.size.x)
+		target_pos.y = clampf(target_pos.y, arena_bounds.position.y, arena_bounds.position.y + arena_bounds.size.y)
 		global_position = target_pos
 		_attack_dir = (target_player.global_position - global_position).normalized()
 		blink_performed.emit(old_pos, global_position)

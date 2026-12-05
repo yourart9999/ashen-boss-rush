@@ -44,7 +44,7 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.76, 0.2, 0.24, 1)
 theme_override_font_sizes/font_size = 10
 horizontal_alignment = 1
-text = "†  CHRONICLES OF ASH & BLOOD  †"
+text = "†  ECLIPSE OF VAELOR  †"
 
 [node name="GameTitle" type="Label" parent="CenterBox"]
 layout_mode = 2
@@ -52,16 +52,16 @@ theme_override_colors/font_color = Color(0.9, 0.87, 0.82, 1)
 theme_override_colors/font_shadow_color = Color(0.36, 0.05, 0.08, 0.95)
 theme_override_constants/shadow_offset_x = 2
 theme_override_constants/shadow_offset_y = 2
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 24
 horizontal_alignment = 1
-text = "ASHEN BOSS RUSH"
+text = "ASHEN CROWN"
 
 [node name="Subtitle" type="Label" parent="CenterBox"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.54, 0.63, 0.76, 0.95)
 theme_override_font_sizes/font_size = 10
 horizontal_alignment = 1
-text = "Dark Medieval Boss Fight  •  PC & Mobile"
+text = "Dark Medieval Action RPG  •  6 Interconnected Zones  •  PC & Mobile"
 
 [node name="Divider" type="ColorRect" parent="CenterBox"]
 custom_minimum_size = Vector2(240, 1)
@@ -79,34 +79,40 @@ layout_mode = 2
 theme_override_colors/font_color = Color(0.78, 0.76, 0.72, 1)
 horizontal_alignment = 1
 autowrap_mode = 3
-text = "พร้อมเริ่มต้น!"
+text = "พร้อมเริ่มต้นการเดินทาง!"
 
 [node name="ButtonsBox" type="VBoxContainer" parent="CenterBox"]
 layout_mode = 2
 size_flags_horizontal = 4
-theme_override_constants/separation = 5
+theme_override_constants/separation = 4
 
 [node name="BtnContinue" type="Button" parent="CenterBox/ButtonsBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(280, 28)
+custom_minimum_size = Vector2(290, 26)
 layout_mode = 2
-text = "† เล่นต่อจากเซฟเดิม (Continue)"
+text = "† ออกเดินทางต่อในโลกวาเอลอร์ (Continue)"
 
 [node name="BtnNewGame" type="Button" parent="CenterBox/ButtonsBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(280, 26)
+custom_minimum_size = Vector2(290, 24)
 layout_mode = 2
-text = "เริ่มเกมใหม่ (New Game)"
+text = "เริ่มการผจญภัยใหม่ (New Game)"
+
+[node name="BtnMemoryMode" type="Button" parent="CenterBox/ButtonsBox"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(290, 24)
+layout_mode = 2
+text = "โหมดความทรงจำบอส / Boss Rush & ฝึกซ้อม"
 
 [node name="BtnGmStart" type="Button" parent="CenterBox/ButtonsBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(280, 26)
+custom_minimum_size = Vector2(290, 24)
 layout_mode = 2
 text = "โหมด GM: ปิด (เปิดเพื่อปลดล็อกทุกอย่าง + อัพ/ตีบวกฟรี)"
 
 [node name="BtnSettings" type="Button" parent="CenterBox/ButtonsBox"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(280, 26)
+custom_minimum_size = Vector2(290, 24)
 layout_mode = 2
 text = "ตั้งค่าเกม (Settings)"
 

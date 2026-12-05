@@ -13,6 +13,9 @@ enum MobileHudMode {
 }
 
 const REBINDABLE_ACTIONS: Array[StringName] = [
+	&"interact",
+	&"open_map",
+	&"open_codex",
 	&"dodge",
 	&"parry",
 	&"guard",
@@ -34,6 +37,7 @@ var mobile_button_scale: float = 1.0
 var mobile_opacity: float = 0.78
 var friendly_parry_window: bool = false
 var auto_lock_on: bool = true
+var bloodstain_drop_enabled: bool = true
 var show_placeholder_labels: bool = true
 
 ## Key: action StringName -> physical_keycode int
@@ -141,6 +145,12 @@ func set_auto_lock_on(enabled: bool) -> void:
 	settings_changed.emit()
 
 
+func set_bloodstain_drop(enabled: bool) -> void:
+	bloodstain_drop_enabled = enabled
+	save_settings()
+	settings_changed.emit()
+
+
 func set_placeholder_labels(enabled: bool) -> void:
 	show_placeholder_labels = enabled
 	save_settings()
@@ -210,6 +220,7 @@ func save_settings() -> void:
 	cfg.set_value("gameplay", "haptics_enabled", haptics_enabled)
 	cfg.set_value("gameplay", "friendly_parry_window", friendly_parry_window)
 	cfg.set_value("gameplay", "auto_lock_on", auto_lock_on)
+	cfg.set_value("gameplay", "bloodstain_drop_enabled", bloodstain_drop_enabled)
 	cfg.set_value("mobile", "mobile_hud_mode", int(mobile_hud_mode))
 	cfg.set_value("mobile", "mobile_button_scale", mobile_button_scale)
 	cfg.set_value("mobile", "mobile_opacity", mobile_opacity)
@@ -234,6 +245,7 @@ func load_settings() -> void:
 	haptics_enabled = bool(cfg.get_value("gameplay", "haptics_enabled", true))
 	friendly_parry_window = bool(cfg.get_value("gameplay", "friendly_parry_window", false))
 	auto_lock_on = bool(cfg.get_value("gameplay", "auto_lock_on", true))
+	bloodstain_drop_enabled = bool(cfg.get_value("gameplay", "bloodstain_drop_enabled", true))
 	var m_mode: int = clampi(int(cfg.get_value("mobile", "mobile_hud_mode", 0)), 0, 2)
 	mobile_hud_mode = m_mode as MobileHudMode
 	mobile_button_scale = clampf(float(cfg.get_value("mobile", "mobile_button_scale", 1.0)), 0.75, 1.35)

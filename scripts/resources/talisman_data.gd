@@ -16,3 +16,4 @@ extends Resource
 @export var exp_bonus_mult: float = 1.0
 @export var luck_bonus: int = 0
 @export var lifesteal_on_parry_riposte: int = 0
+@export var lore_text: String = ""

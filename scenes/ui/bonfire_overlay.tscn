@@ -1,0 +1,100 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/bonfire_overlay.gd" id="1_bf"]
+
+[node name="BonfireOverlay" type="CanvasLayer"]
+process_mode = 3
+layer = 21
+script = ExtResource("1_bf")
+
+[node name="Dim" type="ColorRect" parent="."]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0.02, 0.02, 0.03, 0.72)
+
+[node name="Panel" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 20.0
+offset_top = 14.0
+offset_right = -20.0
+offset_bottom = -14.0
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="Margin" type="MarginContainer" parent="Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 8
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 8
+
+[node name="VBox" type="VBoxContainer" parent="Panel/Margin"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="HeaderLabel" type="Label" parent="Panel/Margin/VBox"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.95, 0.88, 0.72, 1)
+theme_override_font_sizes/font_size = 12
+text = "† กองไฟวิหารเถ้า"
+
+[node name="Toolbar" type="HBoxContainer" parent="Panel/Margin/VBox"]
+layout_mode = 2
+theme_override_constants/separation = 4
+
+[node name="BtnTabStats" type="Button" parent="Panel/Margin/VBox/Toolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "อัพสแตต & ยา"
+
+[node name="BtnTabWeapons" type="Button" parent="Panel/Margin/VBox/Toolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "อาวุธ & ตีบวก"
+
+[node name="BtnTabTalismans" type="Button" parent="Panel/Margin/VBox/Toolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "เครื่องราง"
+
+[node name="BtnTravel" type="Button" parent="Panel/Margin/VBox/Toolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "แผนที่/วาร์ป"
+
+[node name="BtnCodex" type="Button" parent="Panel/Margin/VBox/Toolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "เควสต์/ตำนาน"
+
+[node name="BtnMemory" type="Button" parent="Panel/Margin/VBox/Toolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "ท้าบอสซ้ำ/ฝึกซ้อม"
+
+[node name="BtnGm" type="Button" parent="Panel/Margin/VBox/Toolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "GM: OFF"
+
+[node name="BtnClose" type="Button" parent="Panel/Margin/VBox/Toolbar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "ลุกออก"
+
+[node name="Scroll" type="ScrollContainer" parent="Panel/Margin/VBox"]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ContentBox" type="VBoxContainer" parent="Panel/Margin/VBox/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 5

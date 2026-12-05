@@ -1,5 +1,6 @@
 extends Control
-## Main Title Screen: Continue, New Game (with double-click confirm), Settings, and Quit.
+## Main Title Screen for Ashen Crown: Eclipse of Vaelor:
+## Continue RPG World, New Adventure (with double-click confirm), Memory of Battle (Boss Rush/Training), GM Mode, Settings, Quit.
 
 var _confirm_reset: bool = false
 
@@ -7,6 +8,7 @@ var _confirm_reset: bool = false
 @onready var _status_label: Label = %StatusLabel
 @onready var _btn_continue: Button = %BtnContinue
 @onready var _btn_new_game: Button = %BtnNewGame
+@onready var _btn_memory_mode: Button = %BtnMemoryMode
 @onready var _btn_gm_start: Button = %BtnGmStart
 @onready var _btn_settings: Button = %BtnSettings
 @onready var _btn_quit: Button = %BtnQuit
@@ -14,12 +16,14 @@ var _confirm_reset: bool = false
 
 
 func _ready() -> void:
-	AudioManager.play_bgm(&"hub")
+	AudioManager.play_bgm(&"sanctuary")
 	UITheme.style_panel(_status_panel, UITheme.STEEL_BORDER, Color(0.06, 0.055, 0.068, 0.90))
 	UITheme.style_crimson_button(_btn_continue)
+	UITheme.style_ice_button(_btn_memory_mode)
 	UITheme.style_ice_button(_btn_settings)
 	_btn_continue.pressed.connect(_on_continue)
 	_btn_new_game.pressed.connect(_on_new_game)
+	_btn_memory_mode.pressed.connect(func() -> void: get_tree().change_scene_to_file("res://scenes/main/hub_camp.tscn"))
 	_btn_gm_start.pressed.connect(_on_toggle_gm)
 	_btn_settings.pressed.connect(func() -> void: _settings_menu.open_menu())
 	_btn_quit.pressed.connect(func() -> void: get_tree().quit())
@@ -39,16 +43,18 @@ func _refresh_ui() -> void:
 	if GameState.has_save_file():
 		_btn_continue.visible = true
 		var gm_txt: String = " | [GM]" if GameState.gm_mode else ""
-		_status_label.text = "[%s]  LV %d | EXP: %d | Shards: %d%s" % [
+		var zname: String = WorldCatalog.get_zone_display_name(GameState.current_zone_id).split(" (")[0]
+		_status_label.text = "[%s] LV %d | มงกุฎ: %d/4 | พื้นที่: %s | EXP: %d%s" % [
 			GameState.equipped_title,
 			GameState.level,
+			GameState.crown_shards.size(),
+			zname,
 			GameState.exp_points,
-			GameState.upgrade_shards,
 			gm_txt,
 		]
 	else:
 		_btn_continue.visible = false
-		_status_label.text = "พร้อมเริ่มต้นการล่าบอส! (PC + Mobile | กดปุ่ม GM ด้านล่างเพื่อปลดล็อกทุกอย่าง)"
+		_status_label.text = "พร้อมก้าวสู่วาเอลอร์! ออกสำรวจ 6 โซน • NPC & เนื้อเรื่อง 3 ฉากจบ • PC & Mobile"
 
 
 func _on_toggle_gm() -> void:
@@ -57,7 +63,7 @@ func _on_toggle_gm() -> void:
 
 
 func _on_continue() -> void:
-	get_tree().change_scene_to_file("res://scenes/main/hub_camp.tscn")
+	get_tree().change_scene_to_file("res://scenes/world/world_explorer.tscn")
 
 
 func _on_new_game() -> void:
@@ -67,4 +73,4 @@ func _on_new_game() -> void:
 		_btn_new_game.modulate = Color(1.0, 0.5, 0.45)
 		return
 	GameState.reset_save_data()
-	get_tree().change_scene_to_file("res://scenes/main/hub_camp.tscn")
+	get_tree().change_scene_to_file("res://scenes/world/world_explorer.tscn")

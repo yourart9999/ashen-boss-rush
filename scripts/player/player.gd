@@ -124,6 +124,47 @@ func _ready() -> void:
 	_emit_items_state()
 
 
+func refresh_stats_from_state(full_restore: bool = false) -> void:
+	_bonuses = GameState.get_talisman_bonuses()
+	max_hp = GameState.get_max_hp()
+	max_stamina = GameState.get_max_stamina()
+	max_flasks = GameState.get_max_flasks()
+	if full_restore:
+		hp = max_hp
+		stamina = max_stamina
+		flasks = max_flasks
+		physick_charges = 1
+		took_damage = false
+		_iron_bubble_active = false
+		_resin_timer = 0.0
+		_stamina_surge_timer = 0.0
+		_crimson_fury_timer = 0.0
+		_counter_strike_timer = 0.0
+		_guard_counter_timer = 0.0
+		state = State.IDLE_MOVE
+		velocity = Vector2.ZERO
+	else:
+		hp = mini(hp, max_hp)
+		stamina = minf(stamina, max_stamina)
+		flasks = mini(flasks, max_flasks)
+	hp_changed.emit(hp, max_hp)
+	stamina_changed.emit(stamina, max_stamina)
+	flasks_changed.emit(flasks, max_flasks)
+	var weapon: WeaponData = GameState.get_equipped_weapon()
+	weapon_swapped.emit(weapon)
+	skill_cooldown_changed.emit(_skill_cd_timer, weapon.skill_cooldown, weapon.skill_name)
+	_emit_items_state()
+
+
+func rest_at_bonfire() -> void:
+	refresh_stats_from_state(true)
+	parries_in_fight = 0
+	parry_streak = 0
+	perfect_dodges_in_fight = 0
+	ripostes_in_fight = 0
+	flasks_used_in_fight = 0
+
+
 func get_battle_telemetry() -> Dictionary:
 	return {
 		"parries": parries_in_fight,
@@ -385,6 +426,7 @@ func _physics_process(delta: float) -> void:
 			_dodge_elapsed += delta
 			velocity = _dodge_dir * DODGE_SPEED
 			_sprite.modulate = Color(0.65, 0.78, 0.92, 0.65)
+			_check_break_illusory_walls(34.0)
 			if _state_timer <= 0.0:
 				_return_to_idle()
 		State.PARRY:
@@ -574,16 +616,33 @@ func _start_attack(attack_state: State, duration: float, slash_mode: StringName)
 
 
 func _apply_melee_hit(is_heavy: bool, is_skill: bool, is_guard_counter: bool) -> void:
-	if not is_instance_valid(target_boss):
-		return
 	var weapon: WeaponData = GameState.get_equipped_weapon()
-	var dist: float = global_position.distance_to(target_boss.global_position)
-	var boss_radius: float = float(target_boss.get("hit_radius")) if target_boss.get("hit_radius") != null else 30.0
 	var reach_bonus: float = (14.0 if (is_skill or is_guard_counter) else 0.0) + 6.0
-	if dist > weapon.reach_px + reach_bonus + boss_radius:
+	var hit_reach: float = weapon.reach_px + reach_bonus
+
+	_check_break_illusory_walls(hit_reach + 14.0)
+
+	# Collect all eligible living combat targets (active boss + regular enemies)
+	var targets: Array[Node2D] = []
+	if is_instance_valid(target_boss) and target_boss.visible:
+		var is_dormant: bool = bool(target_boss.get("dormant")) if target_boss.get("dormant") != null else false
+		if not is_dormant:
+			var b_rad: float = float(target_boss.get("hit_radius")) if target_boss.get("hit_radius") != null else 30.0
+			if global_position.distance_to(target_boss.global_position) <= hit_reach + b_rad:
+				targets.append(target_boss)
+
+	for enemy_node: Node in get_tree().get_nodes_in_group(&"combat_enemies"):
+		if enemy_node is Node2D and is_instance_valid(enemy_node):
+			var e2d := enemy_node as Node2D
+			if targets.has(e2d):
+				continue
+			var e_rad: float = float(e2d.get("hit_radius")) if e2d.get("hit_radius") != null else 22.0
+			if global_position.distance_to(e2d.global_position) <= hit_reach + e_rad:
+				targets.append(e2d)
+
+	if targets.is_empty():
 		return
 
-	var boss_staggered: bool = bool(target_boss.call("is_staggered"))
 	var up_lv: int = GameState.get_weapon_upgrade_level(weapon.id)
 	var is_v2: bool = GameState.is_weapon_awakened(weapon.id)
 	var is_counter_strike: bool = (_counter_strike_timer > 0.0)
@@ -598,21 +657,6 @@ func _apply_melee_hit(is_heavy: bool, is_skill: bool, is_guard_counter: bool) ->
 	if _crimson_fury_timer > 0.0:
 		buff_mult *= 1.30
 
-	var dmg: int = CombatMath.calc_weapon_damage(
-		weapon,
-		int(GameState.stats[&"str"]),
-		int(GameState.stats[&"dex"]),
-		is_heavy,
-		boss_staggered,
-		_combo_step if state == State.ATTACK_LIGHT else 1,
-		is_skill,
-		up_lv,
-		GameState.gm_mode,
-		is_v2,
-		is_counter_strike,
-		is_guard_counter,
-		buff_mult
-	)
 	var posture_dmg: float = weapon.posture_damage
 	if is_guard_counter:
 		posture_dmg *= 2.4
@@ -629,12 +673,42 @@ func _apply_melee_hit(is_heavy: bool, is_skill: bool, is_guard_counter: bool) ->
 	if is_heavy or is_skill or is_guard_counter:
 		bleed_amt *= 1.4
 
-	target_boss.call("take_player_hit", dmg, posture_dmg, boss_staggered, bleed_amt)
-	if is_counter_strike:
-		combat_callout.emit("COUNTER -%d!" % dmg, Color(0.55, 0.80, 1.0), target_boss.global_position + Vector2(0, -34))
-	if is_guard_counter:
-		guard_counter_landed.emit(dmg)
-	if boss_staggered:
+	var guard_breaker: bool = is_heavy or is_skill or is_guard_counter or _combo_step == 3
+	var landed_guard_counter_dmg: int = 0
+	var landed_riposte_dmg: int = 0
+
+	for tgt: Node2D in targets:
+		var is_stag: bool = bool(tgt.call("is_staggered"))
+		var dmg: int = CombatMath.calc_weapon_damage(
+			weapon,
+			int(GameState.stats[&"str"]),
+			int(GameState.stats[&"dex"]),
+			is_heavy,
+			is_stag,
+			_combo_step if state == State.ATTACK_LIGHT else 1,
+			is_skill,
+			up_lv,
+			GameState.gm_mode,
+			is_v2,
+			is_counter_strike,
+			is_guard_counter,
+			buff_mult
+		)
+		if tgt is EnemyBase:
+			(tgt as EnemyBase).take_player_hit(dmg, posture_dmg, is_stag, bleed_amt, global_position, guard_breaker)
+		else:
+			tgt.call("take_player_hit", dmg, posture_dmg, is_stag, bleed_amt)
+
+		if is_counter_strike:
+			combat_callout.emit("COUNTER -%d!" % dmg, Color(0.55, 0.80, 1.0), tgt.global_position + Vector2(0, -34))
+		if is_guard_counter:
+			landed_guard_counter_dmg = maxi(landed_guard_counter_dmg, dmg)
+		if is_stag:
+			landed_riposte_dmg = maxi(landed_riposte_dmg, dmg)
+
+	if landed_guard_counter_dmg > 0:
+		guard_counter_landed.emit(landed_guard_counter_dmg)
+	if landed_riposte_dmg > 0:
 		ripostes_in_fight += 1
 		var leech: int = int(_bonuses.get("lifesteal_on_parry_riposte", 0))
 		if leech > 0 and hp < max_hp:
@@ -642,7 +716,32 @@ func _apply_melee_hit(is_heavy: bool, is_skill: bool, is_guard_counter: bool) ->
 			hp_changed.emit(hp, max_hp)
 		AudioManager.play_sfx(&"riposte")
 		SettingsManager.trigger_haptic(50)
-		riposte_landed.emit(dmg)
+		riposte_landed.emit(landed_riposte_dmg)
+
+
+func _check_break_illusory_walls(radius: float) -> void:
+	for w: Node in get_tree().get_nodes_in_group(&"illusory_walls"):
+		if w is Node2D and is_instance_valid(w):
+			var w2d := w as Node2D
+			if global_position.distance_to(w2d.global_position) <= radius + 24.0:
+				w2d.call("reveal_illusory_wall")
+
+
+func get_active_lock_target() -> Node2D:
+	if is_instance_valid(target_boss) and target_boss.visible:
+		var is_dormant: bool = bool(target_boss.get("dormant")) if target_boss.get("dormant") != null else false
+		if not is_dormant:
+			return target_boss
+	var best: Node2D = null
+	var best_d: float = 210.0
+	for enemy_node: Node in get_tree().get_nodes_in_group(&"combat_enemies"):
+		if enemy_node is Node2D and is_instance_valid(enemy_node):
+			var e2d := enemy_node as Node2D
+			var d: float = global_position.distance_to(e2d.global_position)
+			if d < best_d:
+				best_d = d
+				best = e2d
+	return best
 
 
 func _finish_heal() -> void:
@@ -693,10 +792,13 @@ func _get_move_input() -> Vector2:
 
 
 func _face_boss_if_near() -> void:
-	if lock_on_enabled and is_instance_valid(target_boss):
-		var to_boss: Vector2 = target_boss.global_position - global_position
-		if to_boss.length_squared() > 1.0:
-			facing = to_boss.normalized()
+	if not lock_on_enabled:
+		return
+	var tgt: Node2D = get_active_lock_target()
+	if is_instance_valid(tgt):
+		var to_tgt: Vector2 = tgt.global_position - global_position
+		if to_tgt.length_squared() > 1.0:
+			facing = to_tgt.normalized()
 			if absf(facing.x) > 0.1:
 				_sprite.flip_h = facing.x < 0.0
 
