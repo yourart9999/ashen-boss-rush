@@ -18,6 +18,15 @@ static func calc_max_stamina(endurance: int) -> float:
 	return BASE_STAMINA + float(maxi(endurance - 1, 0)) * STAMINA_PER_END
 
 
+static func calc_boss_hurtbox_radius(sprite_size: int) -> float:
+	# Bigger bosses have proportionally larger hurtboxes so hitting colossal 96x96 / 128x128 bosses feels fair & responsive.
+	if sprite_size <= 64:
+		return 30.0
+	if sprite_size <= 96:
+		return 48.0
+	return maxf(float(sprite_size) * 0.52, 66.0)
+
+
 static func calc_weapon_damage(
 	weapon: WeaponData,
 	strength: int,
@@ -26,11 +35,12 @@ static func calc_weapon_damage(
 	is_riposte: bool = false,
 	combo_step: int = 1,
 	is_skill: bool = false,
-	upgrade_level: int = 0
+	upgrade_level: int = 0,
+	allow_uncapped_upgrade: bool = false
 ) -> int:
 	var str_bonus: float = float(maxi(strength - 1, 0)) * 2.2 * weapon.str_scaling
 	var dex_bonus: float = float(maxi(dexterity - 1, 0)) * 2.0 * weapon.dex_scaling
-	var clamped_up: int = clampi(upgrade_level, 0, MAX_WEAPON_UPGRADE)
+	var clamped_up: int = maxi(upgrade_level, 0) if allow_uncapped_upgrade else clampi(upgrade_level, 0, MAX_WEAPON_UPGRADE)
 	var upgrade_mult: float = 1.0 + float(clamped_up) * 0.12
 	var raw: float = (float(weapon.base_damage) + str_bonus + dex_bonus) * upgrade_mult
 	if is_skill:

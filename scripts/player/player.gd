@@ -178,6 +178,10 @@ func receive_boss_attack(damage: int, parryable: bool, attacker: Node2D) -> Stri
 			velocity = (global_position - attacker.global_position).normalized() * 85.0
 		return &"blocked"
 
+	if GameState.gm_mode and GameState.gm_god_mode:
+		combat_callout.emit("IMMORTAL!", Color(0.92, 0.86, 0.72), global_position + Vector2(0, -28))
+		return &"dodged"
+
 	took_damage = true
 	AudioManager.play_sfx(&"hurt")
 	SettingsManager.trigger_haptic(55)
@@ -193,6 +197,8 @@ func receive_boss_attack(damage: int, parryable: bool, attacker: Node2D) -> Stri
 
 
 func _apply_hp_damage(amount: int) -> void:
+	if GameState.gm_mode and GameState.gm_god_mode:
+		return
 	if amount > 0:
 		took_damage = true
 	hp = maxi(hp - amount, 0)
@@ -377,8 +383,8 @@ func _apply_melee_hit(is_heavy: bool, is_skill: bool) -> void:
 		return
 	var weapon: WeaponData = GameState.get_equipped_weapon()
 	var dist: float = global_position.distance_to(target_boss.global_position)
-	var boss_radius: float = float(target_boss.get("hit_radius")) if target_boss.get("hit_radius") != null else 22.0
-	var reach_bonus: float = 14.0 if is_skill else 0.0
+	var boss_radius: float = float(target_boss.get("hit_radius")) if target_boss.get("hit_radius") != null else 30.0
+	var reach_bonus: float = (14.0 if is_skill else 0.0) + 6.0
 	if dist > weapon.reach_px + reach_bonus + boss_radius:
 		return
 
@@ -392,7 +398,8 @@ func _apply_melee_hit(is_heavy: bool, is_skill: bool) -> void:
 		boss_staggered,
 		_combo_step if state == State.ATTACK_LIGHT else 1,
 		is_skill,
-		up_lv
+		up_lv,
+		GameState.gm_mode
 	)
 	var posture_dmg: float = weapon.posture_damage
 	if is_skill:

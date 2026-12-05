@@ -7,6 +7,7 @@ signal hub_requested
 
 @onready var _panel: PanelContainer = %Panel
 @onready var _btn_resume: Button = %BtnResume
+@onready var _btn_gm_god: Button = %BtnGmGod
 @onready var _btn_settings: Button = %BtnSettings
 @onready var _btn_retry: Button = %BtnRetry
 @onready var _btn_hub: Button = %BtnHub
@@ -19,9 +20,25 @@ func _ready() -> void:
 	UITheme.style_crimson_button(_btn_resume)
 	UITheme.style_ice_button(_btn_settings)
 	_btn_resume.pressed.connect(resume_game)
+	_btn_gm_god.pressed.connect(_on_toggle_god)
 	_btn_settings.pressed.connect(func() -> void: _settings_menu.open_menu())
 	_btn_retry.pressed.connect(_on_retry)
 	_btn_hub.pressed.connect(_on_hub)
+	_sync_gm_button()
+
+
+func _sync_gm_button() -> void:
+	var god_on: bool = GameState.gm_mode and GameState.gm_god_mode
+	_btn_gm_god.text = "GM อมตะ (God Mode): %s (F10)" % ("เปิดอยู่" if god_on else "ปิด")
+	if god_on:
+		UITheme.style_crimson_button(_btn_gm_god)
+	else:
+		UITheme.style_ice_button(_btn_gm_god)
+
+
+func _on_toggle_god() -> void:
+	GameState.toggle_gm_god_mode()
+	_sync_gm_button()
 
 
 func toggle_pause() -> void:
@@ -35,6 +52,7 @@ func toggle_pause() -> void:
 
 
 func pause_game() -> void:
+	_sync_gm_button()
 	visible = true
 	get_tree().paused = true
 

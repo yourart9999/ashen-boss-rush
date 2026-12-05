@@ -91,7 +91,7 @@ func _input(event: InputEvent) -> void:
 func _draw_joystick() -> void:
 	var center: Vector2 = _joy_center if _joy_touch_index != -1 else (_joy_pad.size * 0.5)
 	var knob: Vector2 = _joy_knob if _joy_touch_index != -1 else center
-	_joy_pad.draw_circle(center, JOYSTICK_RADIUS, Color(0.04, 0.05, 0.09, 0.58))
-	_joy_pad.draw_arc(center, JOYSTICK_RADIUS, 0.0, TAU, 28, Color(0.36, 0.76, 1.0, 0.75), 2.0)
-	_joy_pad.draw_circle(knob, 14.0, Color(0.78, 0.12, 0.20, 0.85))
-	_joy_pad.draw_arc(knob, 14.0, 0.0, TAU, 20, Color(0.96, 0.97, 1.0, 0.92), 1.5)
+	_joy_pad.draw_circle(center, JOYSTICK_RADIUS, Color(0.05, 0.048, 0.058, 0.65))
+	_joy_pad.draw_arc(center, JOYSTICK_RADIUS, 0.0, TAU, 28, Color(0.42, 0.52, 0.66, 0.75), 2.0)
+	_joy_pad.draw_circle(knob, 14.0, Color(0.56, 0.11, 0.15, 0.88))
+	_joy_pad.draw_arc(knob, 14.0, 0.0, TAU, 20, Color(0.89, 0.86, 0.80, 0.9), 1.5)

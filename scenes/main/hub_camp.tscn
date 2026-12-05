@@ -37,7 +37,7 @@ theme_override_constants/margin_bottom = 8
 
 [node name="MainVBox" type="VBoxContainer" parent="Margin"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 5
 
 [node name="TopBarPanel" type="PanelContainer" parent="Margin/MainVBox"]
 unique_name_in_owner = true
@@ -45,15 +45,20 @@ layout_mode = 2
 
 [node name="TopBar" type="HBoxContainer" parent="Margin/MainVBox/TopBarPanel"]
 layout_mode = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 5
 
 [node name="HeaderLabel" type="Label" parent="Margin/MainVBox/TopBarPanel/TopBar"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.96, 0.97, 0.99, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.89, 0.87, 0.82, 1)
+theme_override_font_sizes/font_size = 11
 text = "ASHEN BOSS RUSH"
+
+[node name="BtnGmMode" type="Button" parent="Margin/MainVBox/TopBarPanel/TopBar"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "GM: OFF"
 
 [node name="BtnNgPlus" type="Button" parent="Margin/MainVBox/TopBarPanel/TopBar"]
 unique_name_in_owner = true
@@ -75,6 +80,40 @@ unique_name_in_owner = true
 layout_mode = 2
 text = "หน้าหลัก"
 
+[node name="GmPanel" type="PanelContainer" parent="Margin/MainVBox"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+
+[node name="GmRow" type="HBoxContainer" parent="Margin/MainVBox/GmPanel"]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="GmTitle" type="Label" parent="Margin/MainVBox/GmPanel/GmRow"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.84, 0.24, 0.28, 1)
+text = "† GM TOOLS:"
+
+[node name="BtnGmGod" type="Button" parent="Margin/MainVBox/GmPanel/GmRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "อมตะ: ปิด (F10)"
+
+[node name="BtnGmUnlock" type="Button" parent="Margin/MainVBox/GmPanel/GmRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "ปลดล็อกทุกอย่าง"
+
+[node name="BtnGmExp" type="Button" parent="Margin/MainVBox/GmPanel/GmRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "+100K EXP"
+
+[node name="BtnGmShards" type="Button" parent="Margin/MainVBox/GmPanel/GmRow"]
+unique_name_in_owner = true
+layout_mode = 2
+text = "+99 Shards"
+
 [node name="SummaryPanel" type="PanelContainer" parent="Margin/MainVBox"]
 unique_name_in_owner = true
 layout_mode = 2
@@ -82,7 +121,7 @@ layout_mode = 2
 [node name="SummaryLabel" type="Label" parent="Margin/MainVBox/SummaryPanel"]
 unique_name_in_owner = true
 layout_mode = 2
-theme_override_colors/font_color = Color(0.75, 0.85, 0.98, 1)
+theme_override_colors/font_color = Color(0.74, 0.74, 0.72, 1)
 autowrap_mode = 3
 text = "พร้อมท้าทายบอส!"
 
@@ -111,8 +150,8 @@ theme_override_constants/separation = 4
 
 [node name="StatsTitle" type="Label" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel/StatsScroll/StatsVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.36, 0.42, 1)
-text = "◆ อัพสแตต (BONFIRE)"
+theme_override_colors/font_color = Color(0.78, 0.22, 0.26, 1)
+text = "† อัพสแตต (BONFIRE)"
 
 [node name="StatsBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/LeftCol/StatsPanel/StatsScroll/StatsVBox"]
 unique_name_in_owner = true
@@ -139,8 +178,8 @@ theme_override_constants/separation = 4
 
 [node name="TalismansTitle" type="Label" parent="Margin/MainVBox/Columns/LeftCol/TalismansPanel/TalismansScroll/TalismansVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.42, 0.78, 1, 1)
-text = "◆ เครื่องราง TALISMANS (สูงสุด 2 ช่อง)"
+theme_override_colors/font_color = Color(0.54, 0.65, 0.8, 1)
+text = "† เครื่องราง TALISMANS (สูงสุด 2 ช่อง)"
 
 [node name="TalismansBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/LeftCol/TalismansPanel/TalismansScroll/TalismansVBox"]
 unique_name_in_owner = true
@@ -168,8 +207,8 @@ theme_override_constants/separation = 4
 
 [node name="WeaponsTitle" type="Label" parent="Margin/MainVBox/Columns/RightCol/WeaponsPanel/WeaponsScroll/WeaponsVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(0.96, 0.97, 1, 1)
-text = "◆ อาวุธ & โรงตีเหล็ก (+0 ถึง +10)"
+theme_override_colors/font_color = Color(0.89, 0.87, 0.82, 1)
+text = "† อาวุธ & โรงตีเหล็ก (+0 ถึง +10 / ไม่จำกัดใน GM)"
 
 [node name="WeaponsBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/WeaponsPanel/WeaponsScroll/WeaponsVBox"]
 unique_name_in_owner = true
@@ -191,8 +230,8 @@ theme_override_constants/separation = 4
 
 [node name="BossesTitle" type="Label" parent="Margin/MainVBox/Columns/RightCol/BossesPanel/BossesScroll/BossesVBox"]
 layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.36, 0.42, 1)
-text = "◆ เลือกบอสท้าประลอง / BOSS RUSH"
+theme_override_colors/font_color = Color(0.78, 0.22, 0.26, 1)
+text = "† เลือกบอสท้าประลอง / BOSS RUSH"
 
 [node name="BossesBox" type="VBoxContainer" parent="Margin/MainVBox/Columns/RightCol/BossesPanel/BossesScroll/BossesVBox"]
 unique_name_in_owner = true

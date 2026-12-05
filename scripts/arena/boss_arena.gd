@@ -77,6 +77,14 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed(&"toggle_placeholders"):
 		SettingsManager.set_placeholder_labels(not SettingsManager.show_placeholder_labels)
+	elif event.is_action_pressed(&"gm_god_toggle"):
+		GameState.toggle_gm_god_mode()
+		_update_gauntlet_label()
+		_show_banner("GM อมตะ: เปิดแล้ว!" if GameState.gm_god_mode else "GM อมตะ: ปิดแล้ว")
+	elif event.is_action_pressed(&"gm_toggle"):
+		GameState.set_gm_mode(not GameState.gm_mode)
+		_update_gauntlet_label()
+		_show_banner("โหมด GM: เปิด!" if GameState.gm_mode else "โหมด GM: ปิด")
 
 
 func _on_settings_changed() -> void:
@@ -256,17 +264,24 @@ func _on_skill_cooldown_changed(remaining: float, _total: float, skill_name: Str
 
 
 func _update_gauntlet_label() -> void:
+	var gm_txt: String = ""
+	if GameState.gm_mode:
+		gm_txt = "  |  [GM: อมตะ]" if GameState.gm_god_mode else "  |  [GM]"
 	if GameState.training_mode:
 		_gauntlet_label.visible = true
-		_gauntlet_label.text = "TRAINING (อมตะ) | Parry Streak: %d | กด Esc เพื่อออก" % _training_parry_streak
+		_gauntlet_label.text = "TRAINING (อมตะ) | Parry Streak: %d%s" % [_training_parry_streak, gm_txt]
 	elif GameState.gauntlet_active:
 		var total_t: float = GameState.gauntlet_elapsed_sec + _battle_time
 		_gauntlet_label.visible = true
-		_gauntlet_label.text = "BOSS RUSH %d/%d | %.1f วิ" % [
+		_gauntlet_label.text = "BOSS RUSH %d/%d | %.1f วิ%s" % [
 			GameState.gauntlet_index + 1,
 			GameState.get_all_bosses().size(),
 			total_t,
+			gm_txt,
 		]
+	elif GameState.gm_mode:
+		_gauntlet_label.visible = true
+		_gauntlet_label.text = "† โหมด GM: %s (กด F10 สลับอมตะ)" % ("อมตะเปิดอยู่" if GameState.gm_god_mode else "อมตะปิดอยู่")
 	else:
 		_gauntlet_label.visible = false
 
@@ -306,10 +321,11 @@ func _trigger_hitstop(duration_sec: float, shake: float) -> void:
 
 
 func _show_banner(text: String) -> void:
-	_banner_label.text = "◆  %s  ◆" % text
+	var formatted: String = "†  %s  †" % text
+	_banner_label.text = formatted
 	_banner_panel.visible = true
 	await get_tree().create_timer(1.25).timeout
-	if is_instance_valid(_banner_label) and _banner_label.text == "◆  %s  ◆" % text:
+	if is_instance_valid(_banner_label) and _banner_label.text == formatted:
 		_banner_label.text = ""
 		_banner_panel.visible = false
 

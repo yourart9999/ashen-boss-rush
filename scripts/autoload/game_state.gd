@@ -28,6 +28,8 @@ var defeated_bosses: Dictionary[StringName, int] = {}
 var selected_boss_id: StringName = &"iron_warden"
 var heroic_mode: bool = false
 var training_mode: bool = false
+var gm_mode: bool = false
+var gm_god_mode: bool = false
 var ng_plus_level: int = 0
 var max_unlocked_ng_plus: int = 0
 
@@ -66,6 +68,44 @@ func is_placeholder_labels_enabled() -> bool:
 	return SettingsManager.show_placeholder_labels
 
 
+func is_immortal() -> bool:
+	return training_mode or (gm_mode and gm_god_mode)
+
+
+func set_gm_mode(enabled: bool) -> void:
+	gm_mode = enabled
+	if gm_mode:
+		unlock_all_for_gm()
+	save_game()
+	state_changed.emit()
+
+
+func toggle_gm_god_mode() -> void:
+	if not gm_mode:
+		set_gm_mode(true)
+	gm_god_mode = not gm_god_mode
+	save_game()
+	state_changed.emit()
+
+
+func unlock_all_for_gm() -> void:
+	for wid: StringName in _weapons.keys():
+		if not owned_weapons.has(wid):
+			owned_weapons.append(wid)
+		if not weapon_upgrades.has(wid):
+			weapon_upgrades[wid] = 0
+	for tid: StringName in _talisman_order:
+		if not unlocked_talismans.has(tid):
+			unlocked_talismans.append(tid)
+	max_unlocked_ng_plus = CombatMath.MAX_NG_PLUS
+	if exp_points < 500000:
+		exp_points = 500000
+	if upgrade_shards < 999:
+		upgrade_shards = 999
+	save_game()
+	state_changed.emit()
+
+
 func get_weapon(weapon_id: StringName) -> WeaponData:
 	return _weapons.get(weapon_id, _weapons[&"rusty_shortsword"])
 
@@ -75,7 +115,8 @@ func get_equipped_weapon() -> WeaponData:
 
 
 func get_weapon_upgrade_level(weapon_id: StringName) -> int:
-	return clampi(int(weapon_upgrades.get(weapon_id, 0)), 0, CombatMath.MAX_WEAPON_UPGRADE)
+	var lv: int = int(weapon_upgrades.get(weapon_id, 0))
+	return maxi(lv, 0) if gm_mode else clampi(lv, 0, CombatMath.MAX_WEAPON_UPGRADE)
 
 
 func get_boss(boss_id: StringName) -> BossData:
@@ -205,9 +246,16 @@ func advance_gauntlet() -> bool:
 	return true
 
 
-func upgrade_stat(stat_key: StringName) -> bool:
+func upgrade_stat(stat_key: StringName, amount: int = 1) -> bool:
 	if not stats.has(stat_key):
 		return false
+	var step: int = maxi(amount, 1)
+	if gm_mode:
+		level += step
+		stats[stat_key] = int(stats[stat_key]) + step
+		save_game()
+		state_changed.emit()
+		return true
 	var cost: int = get_next_level_cost()
 	if exp_points < cost:
 		return false
@@ -222,7 +270,7 @@ func upgrade_stat(stat_key: StringName) -> bool:
 func respec_stats() -> int:
 	if level <= 1:
 		return 0
-	var refunded: int = CombatMath.calc_total_spent_level_exp(level)
+	var refunded: int = 0 if gm_mode else CombatMath.calc_total_spent_level_exp(level)
 	exp_points += refunded
 	level = 1
 	for k: StringName in stats.keys():
@@ -232,10 +280,15 @@ func respec_stats() -> int:
 	return refunded
 
 
-func upgrade_weapon(weapon_id: StringName) -> bool:
+func upgrade_weapon(weapon_id: StringName, amount: int = 1) -> bool:
 	if not owned_weapons.has(weapon_id):
 		return false
 	var cur_lv: int = get_weapon_upgrade_level(weapon_id)
+	if gm_mode:
+		weapon_upgrades[weapon_id] = cur_lv + maxi(amount, 1)
+		save_game()
+		state_changed.emit()
+		return true
 	if cur_lv >= CombatMath.MAX_WEAPON_UPGRADE:
 		return false
 	var shard_cost: int = CombatMath.calc_weapon_upgrade_shard_cost(cur_lv)
@@ -395,6 +448,8 @@ func reset_save_data() -> void:
 	selected_boss_id = &"iron_warden"
 	heroic_mode = false
 	training_mode = false
+	gm_mode = false
+	gm_god_mode = false
 	ng_plus_level = 0
 	max_unlocked_ng_plus = 0
 	gauntlet_active = false
@@ -429,6 +484,8 @@ func save_game() -> void:
 		"gauntlet_best_time_sec": gauntlet_best_time_sec,
 		"ng_plus_level": ng_plus_level,
 		"max_unlocked_ng_plus": max_unlocked_ng_plus,
+		"gm_mode": gm_mode,
+		"gm_god_mode": gm_god_mode,
 	}
 	for wk: StringName in weapon_upgrades.keys():
 		payload["weapon_upgrades"][String(wk)] = weapon_upgrades[wk]
@@ -457,6 +514,8 @@ func load_game() -> void:
 	gauntlet_best_time_sec = maxf(float(data.get("gauntlet_best_time_sec", 0.0)), 0.0)
 	max_unlocked_ng_plus = clampi(int(data.get("max_unlocked_ng_plus", 0)), 0, CombatMath.MAX_NG_PLUS)
 	ng_plus_level = clampi(int(data.get("ng_plus_level", 0)), 0, max_unlocked_ng_plus)
+	gm_mode = bool(data.get("gm_mode", false))
+	gm_god_mode = bool(data.get("gm_god_mode", false))
 
 	var saved_stats: Dictionary = data.get("stats", {})
 	for key: StringName in stats.keys():
@@ -474,7 +533,8 @@ func load_game() -> void:
 	weapon_upgrades.clear()
 	var saved_upgrades: Dictionary = data.get("weapon_upgrades", {})
 	for wid: StringName in owned_weapons:
-		weapon_upgrades[wid] = clampi(int(saved_upgrades.get(String(wid), 0)), 0, CombatMath.MAX_WEAPON_UPGRADE)
+		var raw_up: int = int(saved_upgrades.get(String(wid), 0))
+		weapon_upgrades[wid] = maxi(raw_up, 0) if gm_mode else clampi(raw_up, 0, CombatMath.MAX_WEAPON_UPGRADE)
 
 	var eq := StringName(str(data.get("equipped_weapon_id", "rusty_shortsword")))
 	equipped_weapon_id = eq if owned_weapons.has(eq) else owned_weapons[0]

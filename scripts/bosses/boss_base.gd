@@ -59,6 +59,7 @@ var _chain_remaining: int = 0
 var _base_damage: int = 22
 
 @onready var _sprite: Sprite2D = %Sprite2D
+@onready var _body_col: CollisionShape2D = $CollisionShape2D
 
 
 func configure(data: BossData, player: Node2D) -> void:
@@ -73,12 +74,18 @@ func configure(data: BossData, player: Node2D) -> void:
 	bleed_gauge = 0.0
 	phase = 1
 	_chain_remaining = 0
-	if data.sprite_size <= 64:
-		hit_radius = 22.0
-	elif data.sprite_size <= 96:
-		hit_radius = 30.0
-	else:
-		hit_radius = 40.0
+
+	# Bigger bosses have proportionally larger hurtboxes so they are much easier to hit cleanly!
+	hit_radius = CombatMath.calc_boss_hurtbox_radius(data.sprite_size)
+	if is_instance_valid(_body_col) and _body_col.shape is CircleShape2D:
+		var circle := (_body_col.shape as CircleShape2D).duplicate() as CircleShape2D
+		if data.sprite_size <= 64:
+			circle.radius = 14.0
+		elif data.sprite_size <= 96:
+			circle.radius = 20.0
+		else:
+			circle.radius = 26.0
+		_body_col.shape = circle
 
 	var has_tex: bool = data.sprite_path != "" and ResourceLoader.exists(data.sprite_path)
 	if is_instance_valid(_sprite):
@@ -463,9 +470,10 @@ func _draw() -> void:
 		draw_string(font, Vector2(-half + 4.0, 10.0), "[SPRITE %dx%d]" % [boss_data.sprite_size, boss_data.sprite_size], HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.86, 0.55))
 
 	if GameState.is_placeholder_labels_enabled():
-		draw_rect(box, Color(1.0, 0.45, 0.45, 0.55), false, 1.0)
-		var tag: String = "BOSS T%d %dx%d | %s" % [boss_data.tier, boss_data.sprite_size, boss_data.sprite_size, _boss_state_tag()]
-		draw_string(font, Vector2(-half - 6.0, -half - 6.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(1.0, 0.88, 0.65, 0.95))
+		draw_rect(box, Color(0.75, 0.24, 0.28, 0.55), false, 1.0)
+		draw_arc(Vector2.ZERO, hit_radius, 0.0, TAU, 28, Color(0.55, 0.80, 0.58, 0.45), 1.0)
+		var tag: String = "BOSS T%d %dx%d (HitR:%d) | %s" % [boss_data.tier, boss_data.sprite_size, boss_data.sprite_size, int(hit_radius), _boss_state_tag()]
+		draw_string(font, Vector2(-half - 6.0, -half - 6.0), tag, HORIZONTAL_ALIGNMENT_LEFT, -1, 8, Color(0.92, 0.88, 0.82, 0.95))
 
 	if bleed_gauge > 1.0:
 		var bw: float = 40.0

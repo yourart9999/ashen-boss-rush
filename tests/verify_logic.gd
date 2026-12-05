@@ -60,7 +60,14 @@ func _test_weapon_reinforcement_and_shards() -> void:
 	var dmg_lv0: int = CombatMath.calc_weapon_damage(sword, 3, 3, false, false, 1, false, 0)
 	var dmg_lv5: int = CombatMath.calc_weapon_damage(sword, 3, 3, false, false, 1, false, 5)
 	var dmg_lv10: int = CombatMath.calc_weapon_damage(sword, 3, 3, false, false, 1, false, 10)
+	var dmg_lv25_gm: int = CombatMath.calc_weapon_damage(sword, 3, 3, false, false, 1, false, 25, true)
 	_check(dmg_lv5 > dmg_lv0 and dmg_lv10 > dmg_lv5, "Weapon upgrade +0 -> +5 -> +10 increases damage")
+	_check(dmg_lv25_gm > dmg_lv10, "GM uncapped weapon reinforcement (+25) scales above +10")
+	_check(
+		CombatMath.calc_boss_hurtbox_radius(128) > CombatMath.calc_boss_hurtbox_radius(96)
+		and CombatMath.calc_boss_hurtbox_radius(96) > CombatMath.calc_boss_hurtbox_radius(64),
+		"Larger bosses have proportionally larger hurtboxes (easier to hit)"
+	)
 	_check(
 		CombatMath.calc_weapon_upgrade_shard_cost(5) > CombatMath.calc_weapon_upgrade_shard_cost(0),
 		"Higher upgrade levels cost more shards"
