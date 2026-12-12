@@ -188,6 +188,8 @@ func apply_shockwave_push(origin: Vector2, force: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if state == State.DEAD:
 		return
+	if event is InputEventMouseButton and event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
 	if event.is_action_pressed(&"lock_on"):
 		lock_on_enabled = not lock_on_enabled
 		lock_on_changed.emit(lock_on_enabled)

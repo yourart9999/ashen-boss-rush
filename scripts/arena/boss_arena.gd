@@ -445,6 +445,7 @@ func _on_player_stamina_changed(cur: float, maximum: float) -> void:
 
 func _on_player_flasks_changed(cur: int, maximum: int) -> void:
 	_flask_label.text = "Flask [R]: %d / %d" % [cur, maximum]
+	_mobile_controls.set_flask_count(cur)
 
 
 func _on_boss_hp_changed(cur: int, maximum: int) -> void:

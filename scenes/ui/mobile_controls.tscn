@@ -1,6 +1,7 @@
-[gd_scene load_steps=2 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/mobile_controls.gd" id="1_mob"]
+[ext_resource type="Script" path="res://scripts/ui/touch_icon_button.gd" id="2_icon"]
 
 [node name="MobileControls" type="CanvasLayer"]
 layer = 10
@@ -22,11 +23,12 @@ layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 18.0
-offset_top = -132.0
-offset_right = 148.0
-offset_bottom = -12.0
+offset_left = 14.0
+offset_top = -142.0
+offset_right = 166.0
+offset_bottom = -8.0
 grow_vertical = 0
+mouse_filter = 2
 
 [node name="ActionCluster" type="Control" parent="TouchRoot"]
 unique_name_in_owner = true
@@ -36,112 +38,98 @@ anchor_left = 1.0
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -225.0
-offset_top = -170.0
-offset_right = -10.0
-offset_bottom = -10.0
+offset_left = -228.0
+offset_top = -176.0
+offset_right = -8.0
+offset_bottom = -8.0
 grow_horizontal = 0
 grow_vertical = 0
 mouse_filter = 2
 
-[node name="BtnDodge" type="Button" parent="TouchRoot/ActionCluster"]
+[node name="BtnAttack" type="Control" parent="TouchRoot/ActionCluster"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 142.0
+offset_left = 146.0
 offset_top = 92.0
-offset_right = 206.0
-offset_bottom = 144.0
-text = "DODGE"
+offset_right = 204.0
+offset_bottom = 150.0
+script = ExtResource("2_icon")
+icon_type = &"attack"
+accent_color = Color(0.84, 0.22, 0.26, 1)
+caption = "ตี / ค้าง:หนัก"
 
-[node name="BtnAttack" type="Button" parent="TouchRoot/ActionCluster"]
+[node name="BtnDodge" type="Control" parent="TouchRoot/ActionCluster"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 72.0
-offset_top = 96.0
+offset_left = 82.0
+offset_top = 104.0
+offset_right = 132.0
+offset_bottom = 154.0
+script = ExtResource("2_icon")
+icon_type = &"dodge"
+accent_color = Color(0.45, 0.68, 0.90, 1)
+caption = "หลบ"
+
+[node name="BtnGuardParry" type="Control" parent="TouchRoot/ActionCluster"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 150.0
+offset_top = 28.0
+offset_right = 200.0
+offset_bottom = 78.0
+script = ExtResource("2_icon")
+icon_type = &"parry_guard"
+accent_color = Color(0.89, 0.85, 0.74, 1)
+caption = "แพร์ / ค้าง:กัน"
+
+[node name="BtnSkillSwap" type="Control" parent="TouchRoot/ActionCluster"]
+unique_name_in_owner = true
+layout_mode = 0
+offset_left = 88.0
+offset_top = 40.0
 offset_right = 134.0
-offset_bottom = 144.0
-text = "ATK"
+offset_bottom = 86.0
+script = ExtResource("2_icon")
+icon_type = &"skill_swap"
+accent_color = Color(0.86, 0.32, 0.36, 1)
+caption = "สกิล / สลับ"
 
-[node name="BtnParry" type="Button" parent="TouchRoot/ActionCluster"]
+[node name="BtnHeal" type="Control" parent="TouchRoot/ActionCluster"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 142.0
-offset_top = 34.0
-offset_right = 206.0
-offset_bottom = 82.0
-text = "PARRY"
+offset_left = 22.0
+offset_top = 106.0
+offset_right = 68.0
+offset_bottom = 152.0
+script = ExtResource("2_icon")
+icon_type = &"heal_physick"
+accent_color = Color(0.88, 0.22, 0.28, 1)
+caption = "ยา / ผสม"
 
-[node name="BtnHeavy" type="Button" parent="TouchRoot/ActionCluster"]
+[node name="BtnKnifeResin" type="Control" parent="TouchRoot/ActionCluster"]
 unique_name_in_owner = true
 layout_mode = 0
-offset_left = 72.0
-offset_top = 38.0
-offset_right = 134.0
-offset_bottom = 84.0
-text = "HEAVY"
+offset_left = 28.0
+offset_top = 46.0
+offset_right = 70.0
+offset_bottom = 88.0
+script = ExtResource("2_icon")
+icon_type = &"item_knife"
+accent_color = Color(0.55, 0.72, 0.88, 1)
+caption = "มีด / เคลือบ"
 
-[node name="BtnBlock" type="Button" parent="TouchRoot/ActionCluster"]
+[node name="BtnUse" type="Control" parent="TouchRoot/ActionCluster"]
 unique_name_in_owner = true
+visible = false
 layout_mode = 0
-offset_left = 142.0
-offset_top = -16.0
-offset_right = 206.0
-offset_bottom = 26.0
-text = "BLOCK"
-
-[node name="BtnSkill" type="Button" parent="TouchRoot/ActionCluster"]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = 12.0
-offset_top = 42.0
-offset_right = 64.0
-offset_bottom = 84.0
-text = "SKILL"
-
-[node name="BtnHeal" type="Button" parent="TouchRoot/ActionCluster"]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = 12.0
-offset_top = 100.0
-offset_right = 64.0
-offset_bottom = 144.0
-text = "HEAL"
-
-[node name="BtnSwap" type="Button" parent="TouchRoot/ActionCluster"]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = 72.0
-offset_top = -14.0
-offset_right = 134.0
-offset_bottom = 26.0
-text = "SWAP"
-
-[node name="BtnPhysick" type="Button" parent="TouchRoot/ActionCluster"]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = 12.0
-offset_top = -14.0
-offset_right = 64.0
-offset_bottom = 26.0
-text = "MIX"
-
-[node name="BtnKnife" type="Button" parent="TouchRoot/ActionCluster"]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = -46.0
-offset_top = 100.0
-offset_right = 4.0
-offset_bottom = 144.0
-text = "KNIFE"
-
-[node name="BtnUse" type="Button" parent="TouchRoot/ActionCluster"]
-unique_name_in_owner = true
-layout_mode = 0
-offset_left = -46.0
-offset_top = 42.0
-offset_right = 4.0
-offset_bottom = 84.0
-text = "USE"
+offset_left = 114.0
+offset_top = -18.0
+offset_right = 162.0
+offset_bottom = 30.0
+script = ExtResource("2_icon")
+icon_type = &"interact"
+accent_color = Color(0.96, 0.82, 0.42, 1)
+caption = "สำรวจ"
 
 [node name="EditBar" type="PanelContainer" parent="."]
 unique_name_in_owner = true

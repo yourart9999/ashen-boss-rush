@@ -112,6 +112,7 @@ func _wire_persistent_signals() -> void:
 	)
 	_player.flasks_changed.connect(func(cur: int, mx: int) -> void:
 		_flask_label.text = "Flask [R]: %d/%d" % [cur, mx]
+		_mobile_controls.set_flask_count(cur)
 	)
 	_player.skill_cooldown_changed.connect(_on_skill_cooldown_changed)
 	_player.items_changed.connect(_on_items_changed)

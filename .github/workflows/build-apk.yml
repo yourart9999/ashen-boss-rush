@@ -97,7 +97,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: AshenCrown-Android-APK
-          path: build/android/${APK_NAME}
+          path: build/android/${{ env.APK_NAME }}
           retention-days: 90
 
       - name: Publish APK to GitHub Releases (Direct Download Link)
