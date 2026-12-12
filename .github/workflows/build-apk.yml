@@ -1,0 +1,114 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GODOT_VERSION: "4.4.1"
+  RELEASE_NAME: "stable"
+  APK_NAME: "AshenCrown.apk"
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate project structure
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 tools/validate_project.py
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download & Install Godot ${{ env.GODOT_VERSION }} and Export Templates
+        run: |
+          mkdir -p "$HOME/.local/bin" "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.${RELEASE_NAME}" "$HOME/.config/godot"
+          BASE_URL="https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}-${RELEASE_NAME}"
+
+          curl -fsSL -o /tmp/godot.zip "${BASE_URL}/Godot_v${GODOT_VERSION}-${RELEASE_NAME}_linux.x86_64.zip"
+          unzip -q /tmp/godot.zip -d "$HOME/.local/bin"
+          mv "$HOME/.local/bin/Godot_v${GODOT_VERSION}-${RELEASE_NAME}_linux.x86_64" "$HOME/.local/bin/godot"
+          chmod +x "$HOME/.local/bin/godot"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+          curl -fsSL -o /tmp/templates.tpz "${BASE_URL}/Godot_v${GODOT_VERSION}-${RELEASE_NAME}_export_templates.tpz"
+          unzip -q /tmp/templates.tpz -d /tmp/tpl_unpack
+          mv /tmp/tpl_unpack/templates/* "$HOME/.local/share/godot/export_templates/${GODOT_VERSION}.${RELEASE_NAME}/"
+          rm -rf /tmp/godot.zip /tmp/templates.tpz /tmp/tpl_unpack
+
+      - name: Generate Android Debug Keystore & Configure Godot Editor Settings
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=AshenCrown,O=YourArt9999,C=TH"
+
+          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Using ANDROID_SDK=$SDK_PATH and JAVA_HOME=$JAVA_HOME"
+
+          cat > "$HOME/.config/godot/editor_settings-4.4.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "${JAVA_HOME}"
+          export/android/android_sdk_path = "${SDK_PATH}"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Import Godot Resources & Run Headless Unit Tests
+        run: |
+          godot --headless --path . --import || true
+          godot --headless --path . res://tests/verify_logic.tscn
+
+      - name: Export Android APK
+        run: |
+          mkdir -p build/android
+          godot --headless --path . --export-debug "Android" "build/android/${APK_NAME}"
+          ls -lh "build/android/${APK_NAME}"
+
+      - name: Verify APK Signature
+        run: |
+          SDK_PATH="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER="$(find "$SDK_PATH/build-tools" -name apksigner | sort -V | tail -n 1)"
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs "build/android/${APK_NAME}"
+          fi
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AshenCrown-Android-APK
+          path: build/android/${APK_NAME}
+          retention-days: 90
+
+      - name: Publish APK to GitHub Releases (Direct Download Link)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="latest-apk"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "build/android/${APK_NAME}" --clobber
+          else
+            gh release create "$TAG" "build/android/${APK_NAME}" \
+              --title "Ashen Crown — Android APK (Latest)" \
+              --notes "ไฟล์ติดตั้งแอป Android (.apk) สำหรับเกม **Ashen Crown: Eclipse of Vaelor** — โหลดไฟล์ \`AshenCrown.apk\` ลงมือถือ Android แล้วกดติดตั้งเล่นได้ทันทีครับ"
+          fi
